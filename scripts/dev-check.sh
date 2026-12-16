@@ -23,8 +23,18 @@ else
   scope=$(python3 scripts/ci_scope.py)
 fi
 printf 'tier=%s lane=%s scope=%s\n' "$tier" "$lane" "$scope"
+run() {
+  printf '==> %s\n' "$1"
+  shift
+  "$@"
+}
 if [[ $lane == all ]]; then
-  python3 -B -m unittest discover -s scripts -p 'test_*.py'
+  run selector env PYTHONPATH=scripts python3 -B -m unittest test_ci_scope
+  run skills python3 scripts/check_skills.py
+  run privacy python3 scripts/check_public.py
+  if [[ $tier != touched ]]; then
+    run scripts python3 -B -m unittest discover -s scripts -p 'test_*.py'
+  fi
   if [[ $scope == docs ]]; then exit 0; fi
 fi
 packages=()
@@ -49,20 +59,23 @@ if [[ -z ${CI:-} && -z ${RUSTFLAGS:-} && $(uname) == Linux ]] && command -v mold
 fi
 
 if [[ $lane != wasm ]]; then
-  if [[ $tier != touched ]]; then cargo fmt --all -- --check; fi
-  cargo clippy --locked "${packages[@]}" --all-targets -- -D warnings
-  if command -v cargo-nextest >/dev/null; then
-    cargo nextest run --locked "${packages[@]}" --no-tests=pass
-    # Cargo rejects --doc when the whole selection is binary-only.
-    if [[ $scope == workspace || " $scope " == *' core '* || " $scope " == *' store '* ]]; then
-      cargo test --locked "${packages[@]}" --doc
-    fi
+  if [[ $tier != touched ]]; then run format cargo fmt --all -- --check; fi
+  run core-safety cargo clippy --locked -p irontomb-core --all-targets -- -F unsafe-code
+  run host-lint cargo clippy --locked "${packages[@]}" --all-targets -- -D warnings
+  # The standalone web binary has no native tests. Exercise its core dependency.
+  if [[ $scope == web ]]; then packages+=(-p irontomb-core); fi
+  if [[ -n ${CI:-} ]] && ! command -v cargo-nextest >/dev/null; then
+    # The rustup-only CI lane has no nextest installation.
+    run host-test cargo test --locked "${packages[@]}"
   else
-    cargo test --locked "${packages[@]}"
+    run host-test cargo nextest run --locked "${packages[@]}" --no-tests=fail
+    if [[ $scope == workspace || " $scope " == *' core '* || " $scope " == *' store '* ]]; then
+      run doctest cargo test --locked "${packages[@]}" --doc
+    fi
   fi
 fi
 if [[ $lane == wasm || ( $lane == all && ( $scope == workspace || " $scope " == *' web '* ) ) ]]; then
   wasm=(--locked --target wasm32-unknown-unknown -p irontomb-core -p irontomb-web)
-  cargo clippy "${wasm[@]}" -- -D warnings
-  cargo build "${wasm[@]}"
+  run wasm-lint cargo clippy "${wasm[@]}" -- -D warnings -F unsafe-code
+  run wasm-build cargo build "${wasm[@]}"
 fi
