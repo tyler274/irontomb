@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 
@@ -21,6 +22,15 @@ def check_index(root):
         if not re.match(rf'^---\nname: {re.escape(name)}\ndescription: [^\n]+\n---\n', path.read_text()):
             raise ValueError(f'Invalid metadata: {name}')
     print(f'Indexed skills: {len(paths)}')
+
+
+def unique_object(pairs):
+    record = {}
+    for key, value in pairs:
+        if key in record:
+            raise ValueError('Duplicate JSON key')
+        record[key] = value
+    return record
 
 
 def identity(value):
@@ -78,6 +88,29 @@ def synthetic_checks():
             continue
         raise ValueError(f'Unexpected acceptance: {label}')
     print(f'Workflow fixtures: 3 accepted, {len(failures)} rejected as expected')
+    cli_checks(claim, good)
+
+
+def cli_checks(claim, good):
+    # Prepend raw members: a dict would discard the conflicting evidence before stdin.
+    cases = [
+        ('--claim', claim, ''),
+        ('--handoff', good, ''),
+        ('--claim', claim, '"claimants":["worker-a","worker-b"],'),
+        ('--handoff', good, '"claimants":["worker-a","worker-b"],'),
+        ('--handoff', good, '"reviewed":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",'),
+        ('--handoff', good, '"unresolved":1,'),
+    ]
+    failures = []
+    for mode, record, prefix in cases:
+        raw = '{' + prefix + json.dumps(record)[1:]
+        result = subprocess.run([sys.executable, __file__, mode], input=raw, text=True, capture_output=True)
+        expected = (1, 'Duplicate JSON key') if prefix else (0, '')
+        if (result.returncode, result.stderr.strip()) != expected:
+            failures.append(f'{mode} {prefix or "valid record"} exited {result.returncode}')
+    if failures:
+        raise ValueError('Unexpected CLI results: ' + '; '.join(failures))
+    print('Raw CLI fixtures: 2 accepted, 4 duplicate keys rejected')
 
 
 if __name__ == '__main__':
@@ -88,7 +121,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     try:
         if args.claim or args.handoff:
-            validate(json.load(sys.stdin), args.handoff)
+            validate(json.load(sys.stdin, object_pairs_hook=unique_object), args.handoff)
         else:
             check_index(Path(__file__).resolve().parents[1])
             synthetic_checks()
