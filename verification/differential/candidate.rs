@@ -19,13 +19,9 @@ fn main() -> Result<(), String> {
                 assert_eq!(actual, id);
                 "201"
             }
-            // The current board accepts edits without actor context. Do not
-            // implement an authorization policy or sort routine in this adapter.
-            "guest_edit" => {
-                store.update(|board| board.edit(id, value, ""))?;
-                "200"
-            }
-            "rank" => "unsupported",
+            // No actor-aware edit or ranking boundary. Reopen the untouched
+            // store below; an actorless edit would not test guest permissions.
+            "guest_edit" | "rank" => "unsupported",
             _ => return Err("bad operation".into()),
         };
         drop(store);

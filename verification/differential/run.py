@@ -96,7 +96,8 @@ def observe(events):
     for status, order, state in events:
         effects = {key: state.get(key) for key in state.keys() | before.keys()
                    if before.get(key) != state.get(key)}
-        yield dict(status=status, permitted=status in (200, 201, 204), order=order,
+        permitted = {200: True, 201: True, 204: True, 403: False}.get(status)
+        yield dict(status=status, permitted=permitted, order=order,
                    effects=effects, state=state)
         before = state
 
@@ -108,6 +109,8 @@ def compare(ops, reference_events, model_events, candidate_events):
     for label, stream in [('model', model_events), ('candidate', candidate_events)]:
         for step, (expected, actual) in enumerate(zip(observe(reference_events), observe(stream)), 1):
             fields = [field for field in expected if expected[field] != actual[field]]
+            if 'unsupported' in (expected['status'], actual['status']):
+                fields.append('unsupported')
             if fields:
                 differences.append(dict(step=step, runner=label, fields=fields))
     return differences
@@ -162,13 +165,16 @@ def main():
                 expected[-1][1].reverse()
             diffs = compare(ops, expected, report['model'], report['candidate'])
             report.update(count=len(ops), differences=diffs)
-            if diffs:
-                # Each snapshot depends only on the prefix. Retain the shortest
-                # failing prefix; a reversed control applies only at its last step.
-                first = min(d['step'] for d in diffs)
-                report['reproducer'] = ops[:first]
-                report['replay'] = f'scripts/differential.sh --seed {args.seed} --steps {first}' + (
-                    ' --reverse' if args.reverse and first == len(ops) else '')
+            report['candidate_observations'] = list(observe(report['candidate']))
+            report['reproducers'] = []
+            for diff in diffs:
+                # Shortest prefix reaching this runner's specific failing step.
+                # Never move a final-step injection onto an earlier operation.
+                step = diff['step']
+                argv = ['scripts/differential.sh', '--seed', str(args.seed), '--steps', str(step)]
+                if args.reverse and step == len(ops):
+                    argv.append('--reverse')
+                report['reproducers'].append(dict(difference=diff, operations=ops[:step], argv=argv))
             print(f'{len(ops)} operations; differences: {diffs}')
             return int(bool(diffs))
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
