@@ -1,6 +1,9 @@
+mod transaction;
+
 use irontomb_core::Board;
 use rusqlite::{Connection, TransactionBehavior};
 use std::{env, fs, path::Path, time::Duration};
+use transaction::replace;
 
 pub struct Store(Connection);
 
@@ -59,28 +62,32 @@ impl Store {
         &mut self,
         change: impl FnOnce(&mut Board) -> Result<T, String>,
     ) -> Result<T, String> {
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
-        let mut board = Self::read(&tx)?;
-        let result = change(&mut board)?;
-        tx.execute(
+        transaction::update(&mut self.0, change)
+    }
+}
+
+impl transaction::Backend for Connection {
+    type Guard<'a> = rusqlite::Transaction<'a>;
+
+    fn begin_immediate(&mut self) -> Result<Self::Guard<'_>, String> {
+        self.transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)
+    }
+}
+
+impl transaction::Writer for rusqlite::Transaction<'_> {
+    fn read(&self) -> Result<Board, String> {
+        Store::read(self)
+    }
+
+    fn commit(self, board: Board) -> Result<(), String> {
+        self.execute(
             "UPDATE board SET json = ?1 WHERE id = 1",
             [board.to_json()?],
         )
         .map_err(db_error)?;
-        tx.commit().map_err(db_error)?;
-        Ok(result)
+        self.commit().map_err(db_error)
     }
-}
-
-fn replace(current: &mut Board, expected: &Board, next: Board) -> Result<(), String> {
-    if current != expected {
-        return Err("Board changed elsewhere. Reload before saving.".into());
-    }
-    *current = next;
-    Ok(())
 }
 
 #[cfg(test)]
