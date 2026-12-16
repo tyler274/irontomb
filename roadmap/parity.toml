@@ -1,0 +1,44 @@
+[references]
+plane = "64bcbdff3e02164be9a35b89485cd66eb83614fe"
+plane_mcp = "44112ce6e2110fb9fa0e81f1ed9125877db77737"
+
+[capabilities.work_items]
+source = "apps/web/app/routes/core.ts"
+owner = "I14"
+status = "partial"
+
+[capabilities.api]
+source = "apps/api/plane/urls.py"
+owner = "I36"
+status = "missing"
+
+[capabilities.app_api]
+source = "apps/api/plane/app/urls/__init__.py"
+owner = "I36"
+status = "missing"
+
+[capabilities.contracts]
+source = "apps/api/plane/tests/contract"
+owner = "I08"
+status = "missing"
+
+[capabilities.admin]
+source = "apps/admin"
+owner = "I33"
+status = "missing"
+
+[capabilities.spaces]
+source = "apps/space"
+owner = "I36"
+status = "missing"
+
+[capabilities.live]
+source = "apps/live"
+owner = "I35"
+status = "missing"
+
+[capabilities.tools]
+reference = "plane_mcp"
+source = "plane_mcp/tools/registry.py"
+owner = "I38"
+status = "partial"

@@ -1,0 +1,15 @@
+target/
+dist/
+.env*
+*.db*
+*.sqlite*
+*.backup.json
+*.private.json
+/private/
+/snapshots/
+/result*
+__pycache__/
+.direnv/
+/fuzz/artifacts/
+/fuzz/corpus/
+/apps/desktop/gen/

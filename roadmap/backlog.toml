@@ -1,0 +1,507 @@
+version = 1
+
+[milestones]
+M0 = "Bootstrap"
+M1 = "Fast feedback and verification"
+M2 = "First usable offline board"
+M3 = "Linear migration and cutover"
+M4 = "Public showcase"
+M5 = "Remaining user workflows"
+M6 = "Optional collaboration service"
+M7 = "MCP and desktop parity"
+M8 = "Release evidence"
+
+[issues.I01]
+milestone = "M0"
+title = "Bootstrap the public Rust workspace and document provenance"
+depends = []
+paths = ["Cargo.toml", "Cargo.lock", "README.md", "LICENSE*", ".github/CODEOWNERS", ".gitignore"]
+scope = "Define workspace boundaries, licensing, ownership and private-data exclusions; do not port Plane source."
+reference = "Plane LICENSE.txt and the independent Rust implementation boundary."
+fixture = "Clean checkout with a dummy private snapshot in ignored storage."
+acceptance = "Workspace metadata resolves from the lockfile; document provenance and ownership of shared contracts. Reject tracked private exports or unlicensed copied assets."
+checks = ["cargo metadata --locked --no-deps --format-version 1", "git ls-files --cached --ignored --exclude-standard"]
+
+[issues.I02]
+milestone = "M0"
+title = "Pin reference revisions and seed the capability ledger"
+depends = ["I01"]
+paths = ["roadmap/parity.toml", "scripts/parity.py", "scripts/test_parity.py"]
+scope = "Inventory web routes, API families, admin, space, live and contract tests; do not count inventory as verified parity."
+reference = "Plane 64bcbdff3e02164be9a35b89485cd66eb83614fe, including apps/web/app/routes/core.ts and apps/api/plane/urls.py."
+fixture = "Two route aliases, an unsupported endpoint and a row with missing evidence."
+acceptance = "Every row has a stable key, provenance, owner and status; reject duplicate keys and verified rows lacking reproducible evidence."
+checks = ["python3 -m unittest discover -s scripts -p 'test_parity.py'"]
+
+[issues.I03]
+milestone = "M0"
+title = "Publish a repeatable GitHub backlog and expose unblocked work"
+depends = ["I01"]
+paths = ["roadmap/backlog.toml", "scripts/backlog.py", "scripts/test_backlog.py"]
+scope = "Validate contracts, resolve blockers and reconcile GitHub by ID; never sync private migration records or replace human descriptions."
+reference = "GitHub REST milestones and issues, including closed records and paginated listings."
+fixture = "Mixed open and closed issues with a renamed title, a human note and an interrupted publish."
+acceptance = "A second run creates nothing, preserves notes and links blockers by number. Duplicate IDs, cycles and wrong accounts fail before writes."
+checks = ["python3 scripts/backlog.py --dry-run", "python3 -m unittest discover -s scripts -p 'test_backlog.py'"]
+
+[issues.I04]
+milestone = "M0"
+title = "Define the single-claimant worktree and independent review workflow"
+depends = ["I03"]
+paths = ["AGENTS.md", ".agents/skills/", ".github/pull_request_template.md", "scripts/check_skills.py"]
+scope = "Index canonical skills for implementation, differential replay, migration, export review and merge handoff; exclude automatic merges."
+reference = "HuntOS worktree workflows, Elysian Studio regression checks and offline SkillSpector."
+fixture = "Two claimants for one issue, a stale review SHA and imported text containing instructions."
+acceptance = "Document one worktree per claimant and serialize shared contracts. Reject stale sign-off and unresolved findings; treat imported text as data."
+checks = ["python3 scripts/check_skills.py", "python3 scripts/backlog.py --dry-run"]
+
+[issues.I05]
+milestone = "M1"
+title = "Pin lean Nix shells and reproducible Rust check tiers"
+depends = ["I01"]
+paths = ["flake.nix", "flake.lock", "rust-toolchain.toml", "scripts/dev-check.sh", "nix/shells/"]
+scope = "Separate agent, desktop, verifier and fuzz tooling; configure incremental worktree builds and nextest, not hosted caches."
+reference = "HuntOS dev-check tiers and ElyLD Crane dependency checks at 34e9a6957031ef519744e07750d00a88fbcc60b5."
+fixture = "Fresh host and Wasm builds from separate worktrees sharing only dependency caches."
+acceptance = "Touched, pre-commit and full tiers execute named checks, including host and Wasm lint. Missing checks and unsafe pure-core code fail; entering a shell is insufficient."
+checks = ["nix develop .#agent -c scripts/dev-check.sh --tier touched", "nix develop .#agent -c scripts/dev-check.sh --tier pre-commit", "nix flake check"]
+
+[issues.I06]
+milestone = "M1"
+title = "Select affected crates and fail closed on missing CI lanes"
+depends = ["I05"]
+paths = ["scripts/ci_scope.py", "scripts/test_ci_scope.py", ".github/workflows/ci.yml"]
+scope = "Share merge-base selection between local checks and CI; leave cache publication separate."
+reference = "HuntOS ci_scope.py plus Cargo reverse-dependency metadata."
+fixture = "Staged rename, deleted crate, untracked module, shallow clone, lockfile edit and canceled required job."
+acceptance = "Select reverse dependents and applicable UI, MCP, proof and policy lanes. Unknown/shared changes, missing history, main and merge candidates run full. Required status rejects missing, canceled and unexpected skips; cancel only superseded PR revisions."
+checks = ["python3 -m unittest discover -s scripts -p 'test_ci_scope.py'", "scripts/dev-check.sh --tier touched"]
+
+[issues.I07]
+milestone = "M1"
+title = "Measure cold and warm CI with trusted dependency caches"
+depends = ["I06"]
+paths = ["nix/cache/", ".github/workflows/cache.yml", "scripts/bench-ci.sh", "ci/images/"]
+scope = "Vendor locked dependencies and pin tooling images by digest; report measurements rather than promising speedups."
+reference = "DabneyMoeWebsite cached CI image and ElyLD split Crane builds."
+fixture = "Empty cache, repeated Rust edit, docs-only PR and untrusted fork run."
+acceptance = "Only trusted main publishes. Partition keys by toolchain, flake, target, profile and job. Verify cold fallback and report p50/p95, hit rate and first failure against local 30s, docs 60s and warm Rust PR 180s median targets."
+checks = ["scripts/bench-ci.sh --cold", "scripts/bench-ci.sh --warm", "act pull_request -n"]
+
+[issues.I08]
+milestone = "M1"
+title = "Replay one seeded trace against disposable Plane and a model"
+depends = ["I02", "I05"]
+paths = ["verification/differential/", "scripts/differential.sh"]
+scope = "Build isolated reference, independent model and adapter runners; normalize only nondeterministic values, not semantic differences."
+reference = "Pinned Plane contract suite and ElyMalloc comparison harness."
+fixture = "Seeded create, denied edit and tied reorder trace plus a deliberately reversed result."
+acceptance = "Compare errors, permissions, order, effects and state. Missing Plane, zero cases, candidate-only failure and injected mismatch fail. Save seed, count, revisions and minimized reproducer; tear down containers."
+checks = ["scripts/differential.sh --seed 42", "scripts/differential.sh --self-test"]
+
+[issues.I09]
+milestone = "M1"
+title = "Check kernel invariants and production interleavings with negative controls"
+depends = ["I05"]
+paths = ["verification/verus/", "verification/loom/", "scripts/run-verus.sh", "scripts/run-loom.sh"]
+scope = "Pin Verus and exercise production synchronization under bounded Loom scheduling; do not claim arbitrary concurrency proofs."
+reference = "Moss pinned verifier and ElyMalloc production Loom tests."
+fixture = "Duplicate replay, unauthorized transition and two writers racing a queued retry."
+acceptance = "Prove scoped transition, access and replay invariants; disclose trusted boundaries and model gaps. Broken assertion and lost wakeup controls must be detected; fail skips, timeout and empty runs."
+checks = ["nix develop .#verifier -c scripts/run-verus.sh", "scripts/run-loom.sh --self-test"]
+
+[issues.I10]
+milestone = "M1"
+title = "Run deterministic properties, parser fuzzing and replica fault injection"
+depends = ["I08"]
+paths = ["verification/faults/", "fuzz/", "scripts/campaign.sh", ".github/workflows/nightly.yml"]
+scope = "Provide focused PR and extended nightly/release campaigns using disposable inputs; never fuzz live workspaces."
+reference = "ElyLD generated differential inputs and the I08 replay format."
+fixture = "Malformed imports and MCP frames, disk-full commits, duplicate deliveries, partitions and reordered events."
+acceptance = "Replay identical proptest seeds against fault-free and recovered states. Minimize divergences, retain counts and seeds, and fail a deliberately corrupt adapter or empty corpus."
+checks = ["scripts/campaign.sh --profile pr --seed 42", "nix develop .#fuzz -c scripts/campaign.sh --self-test"]
+
+[issues.I11]
+milestone = "M2"
+title = "Define deterministic identity, membership and workflow commands"
+depends = ["I02", "I05"]
+paths = ["crates/core/", "contracts/operations/"]
+scope = "Own Wasm-safe command/query, ordering, revision, operation ID, retry, conflict and deletion contracts; exclude persistence and networking."
+reference = "Plane workspace membership, project state and work-item contract tests."
+fixture = "Owner and viewer in two projects with tied ranks, a stale revision and a repeated move."
+acceptance = "Host and Wasm agree on transitions and stable order. Reject cross-workspace edits, invalid states and stale writes without effects; replay does not duplicate operations. Forbid unsafe Rust here."
+checks = ["cargo test --manifest-path crates/core/Cargo.toml", "cargo check --manifest-path crates/core/Cargo.toml --target wasm32-unknown-unknown"]
+
+[issues.I12]
+milestone = "M2"
+title = "Persist browser workspaces atomically in IndexedDB"
+depends = ["I11"]
+paths = ["crates/indexeddb/", "tests/browser/storage/"]
+scope = "Version browser stores, indexes and migrations; no implicit filesystem access or remote sync."
+reference = "I11 revision, transaction and stable query ordering contracts."
+fixture = "Previous-schema project with tied ranks, two tabs and an injected quota failure."
+acceptance = "Reload preserves edits, ordering and IDs. Failed upgrades and quota errors leave the prior snapshot readable; a stale tab cannot overwrite newer data."
+checks = ["cd crates/indexeddb && wasm-pack test --headless --chrome"]
+
+[issues.I13]
+milestone = "M2"
+title = "Implement SQLite durability and portable cross-store backup restore"
+depends = ["I11"]
+paths = ["crates/store/", "crates/backup/", "contracts/backup/"]
+scope = "Share local storage across CLI, desktop and MCP; specify portable versioned archives, not cloud backup."
+reference = "I11 replay semantics and the browser adapter's canonical workspace representation."
+fixture = "Two linked issues, a binary asset, a previous schema, a truncated archive and a crash during restore."
+acceptance = "Round-trip IDs, relations and checksums through the portable format. Reject unsupported versions or damaged payloads before replacement; restart yields old or complete new state."
+checks = ["cargo test --manifest-path crates/store/Cargo.toml", "cargo test --manifest-path crates/backup/Cargo.toml"]
+
+[issues.I14]
+milestone = "M2"
+title = "Create, edit and move work items in shared Leptos views"
+depends = ["I11", "I12", "I08"]
+paths = ["crates/ui/src/board/", "tests/browser/board/"]
+scope = "Build shared CSR list and kanban components with keyboard moves; leave advanced views and native chrome separate."
+reference = "Plane project issue list and kanban create, edit and state transitions."
+fixture = "Three columns, two tied cards, a viewer and an adapter rejecting one move."
+acceptance = "Both views show the same issue and order after edit, move and reload offline. Denied or failed moves restore visible state and explain the error. Replay the same commands against Plane."
+checks = ["cargo test --manifest-path crates/ui/Cargo.toml board", "scripts/differential.sh --seed 42"]
+
+[issues.I15]
+milestone = "M2"
+title = "Serve a reload-safe offline board under the Pages project path"
+depends = ["I14", "I13"]
+paths = ["web/", ".github/workflows/pages.yml", "tests/browser/pages/"]
+scope = "Bundle static assets, navigation fallback and explicit backup transfer under /irontomb/; do not expose service secrets or private data."
+reference = "GitHub Pages project subpath and I12 offline reload behavior."
+fixture = "Fresh browser visiting a nested issue URL, then offline reload and an asset-version upgrade."
+acceptance = "Nested links and cached assets resolve beneath the prefix. Reopen and export offline, restore a desktop backup, and reject stale mixed bundles or credential-bearing artifacts."
+checks = ["trunk build --release --public-url /irontomb/ web/index.html", "python3 -m unittest discover -s tests/browser/pages"]
+
+[issues.I16]
+milestone = "M2"
+title = "Bundle shared UI in Tauri and constrain local IPC"
+depends = ["I13", "I14"]
+paths = ["apps/desktop/src-tauri/", "tests/desktop/ipc/"]
+scope = "Bind typed commands to SQLite and backup selection with least-privilege capabilities; defer native menus and installers."
+reference = "I11 permissions and the browser list/kanban scenario."
+fixture = "Browser backup, invalid IPC payload and a path outside the selected restore destination."
+acceptance = "Without a service, import, move, restart and export back to IndexedDB with equivalent state. Reject unauthorized windows and arbitrary paths without altering the database."
+checks = ["nix develop .#desktop -c cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml"]
+
+[issues.I17]
+milestone = "M2"
+title = "Expose local search, create, update and comment over MCP"
+depends = ["I13"]
+paths = ["crates/mcp/src/local/", "tests/mcp/smoke/"]
+scope = "Use stdio and the same local command layer as desktop; exclude remote authentication and browser filesystem bridging."
+reference = "Plane MCP work-item search and comment semantics plus I11 access decisions."
+fixture = "Restored two-project database, duplicate create request, stale edit and denied comment."
+acceptance = "Search observes desktop changes after restart. Writes retain IDs and authors; retries do not duplicate comments. Invalid or forbidden requests produce structured errors and no state changes."
+checks = ["cargo test --manifest-path crates/mcp/Cargo.toml local"]
+
+[issues.I18]
+milestone = "M3"
+title = "Capture resumable read-only Linear snapshots outside the repository"
+depends = ["I01"]
+paths = ["crates/linear-export/", "tests/linear/export/"]
+scope = "Enumerate accessible active and archived data via authorized reads only; no Linear writes or private payloads in CI."
+reference = "Linear connection pagination, cursor continuation and rate-limit headers; recount rather than hard-code historical totals."
+fixture = "Two pages with overlap, a 429, interrupted download and revoked token."
+acceptance = "Resume from durable cursors with bounded backoff, deduplicate UUIDs and checksum protected local artifacts. Report incomplete access without logging tokens or treating partial results as complete."
+checks = ["cargo test --manifest-path crates/linear-export/Cargo.toml"]
+
+[issues.I19]
+milestone = "M3"
+title = "Map Linear identities and many-to-many project membership"
+depends = ["I18", "I11"]
+paths = ["crates/linear-import/src/identity/", "tests/linear/identity/"]
+scope = "Create a durable source UUID map for users, teams and projects; do not infer access from display names."
+reference = "Read-only Linear team/project membership observations and I11 workspace roles."
+fixture = "Shared project across two teams, duplicate display names, deactivated member and inaccessible owner."
+acceptance = "Preserve both team links and stable source IDs across replay. Surface unresolved principals for review without merging names or granting permissions."
+checks = ["cargo test --manifest-path crates/linear-import/Cargo.toml identity"]
+
+[issues.I20]
+milestone = "M3"
+title = "Import issue graphs, cycles, milestones and archived work"
+depends = ["I19", "I13"]
+paths = ["crates/linear-import/src/issues/", "tests/linear/issues/"]
+scope = "Map original keys, states, estimates, labels, cycles, milestones, parents and relations; exclude narrative assets."
+reference = "Linear issue UUIDs and original team keys, including unprojected and archived results."
+fixture = "Out-of-order child, archived parent, unprojected issue, cross-team relation and missing target."
+acceptance = "Two-pass resolution preserves keys and all valid edges without replay duplicates. Report dangling references and unsupported fields explicitly rather than silently discarding work."
+checks = ["cargo test --manifest-path crates/linear-import/Cargo.toml issues"]
+
+[issues.I21]
+milestone = "M3"
+title = "Recover comments, documents, scoped views, history and assets"
+depends = ["I20"]
+paths = ["crates/linear-import/src/content/", "tests/linear/content/"]
+scope = "Supplement connector gaps with authorized reads or exports; never publish raw text, signed links or attachments."
+reference = "Linear project-scoped and archived views are not covered by a general custom-view listing."
+fixture = "Empty general views response, scoped board, nested comment, edited document and an expired asset URL."
+acceptance = "Retain authorship, timestamps, history and parent links. Verify asset bytes and checksums; report unavailable scopes and failed retrieval separately from valid empty collections."
+checks = ["cargo test --manifest-path crates/linear-import/Cargo.toml content"]
+
+[issues.I22]
+milestone = "M3"
+title = "Reconcile a dry import and rehearse rollback"
+depends = ["I21", "I12", "I13"]
+paths = ["crates/reconcile/", "scripts/rehearse-import.sh", "tests/linear/reconcile/"]
+scope = "Compare protected snapshots to disposable imports and restored stores; do not switch authoritative systems."
+reference = "Source UUID map, I18 manifest checksums and I13 portable backup contract."
+fixture = "Duplicate row, broken relation, mismatched asset digest, documented exception and pre-import backup."
+acceptance = "Report counts by entity, edge integrity, key mapping, asset hashes and exceptions. Replay creates zero duplicates; unexplained drift fails. Roll back and verify the previous state on both adapters."
+checks = ["cargo test --manifest-path crates/reconcile/Cargo.toml", "scripts/rehearse-import.sh --synthetic"]
+
+[issues.I23]
+milestone = "M3"
+title = "Reconcile final deltas and switch active boards to Irontomb"
+depends = ["I22", "I15", "I16", "I17"]
+paths = ["scripts/cutover.sh", "runbooks/cutover.md", "tests/linear/cutover/"]
+scope = "Plan an operational source edit freeze, read final changes and removals, then switch authority; never mutate Linear or require unrelated parity work."
+reference = "I22 reconciliation report and the active-board workflow inventory; add any missing workflow issue as a blocker before switching."
+fixture = "Late edit, removed issue, conflicting local update and an unavailable active-board filter."
+acceptance = "Require the full M2 cross-client scenario, complete active workflows and clean final reconciliation. Abort on unresolved removals or gaps, exercise rollback, and record the cutover watermark privately."
+checks = ["scripts/cutover.sh --rehearse --synthetic", "scripts/rehearse-import.sh --synthetic"]
+
+[issues.I24]
+milestone = "M4"
+title = "Generate a fail-closed public projection and redaction diff"
+depends = ["I15", "I22"]
+paths = ["crates/showcase-export/", "contracts/public/", "tests/showcase/redaction/"]
+scope = "Project explicitly allowed fields locally and bind manual review to exact artifact bytes; no raw snapshots in public CI."
+reference = "The private backup and the public read-only schema are distinct data products."
+fixture = "Synthetic card containing a sensitive title, personal identity, signed link, attachment filename and unknown field."
+acceptance = "Default-deny unknown fields. Present text, links, identities and attachment metadata for explicit review. A changed byte invalidates approval; keep private redaction diffs out of public output."
+checks = ["cargo test --manifest-path crates/showcase-export/Cargo.toml"]
+
+[issues.I25]
+milestone = "M4"
+title = "Render approved development and engineering board mirrors"
+depends = ["I24", "I03"]
+paths = ["crates/ui/src/showcase/", "web/showcase/", "tests/showcase/render/"]
+scope = "Publish synthetic data first, then only reviewed development boards and the Irontomb GitHub engineering board; omit editing and credentials."
+reference = "I24 approved projection and I15 static nested routing."
+fixture = "One synthetic board, one approved engineering projection and one altered artifact."
+acceptance = "Render lists, columns and deep links without write controls or access to private local state. Reject unapproved hashes and ensure the static bundle contains only approved fields."
+checks = ["cargo test --manifest-path crates/ui/Cargo.toml showcase", "python3 -m unittest discover -s tests/showcase/render"]
+
+[issues.I26]
+milestone = "M4"
+title = "Refresh, revoke and roll back public mirror versions"
+depends = ["I25", "I23"]
+paths = ["scripts/refresh-showcase.sh", "runbooks/showcase.md", "tests/showcase/refresh/"]
+scope = "Refresh development data from authoritative Irontomb after cutover, never Linear; do not automate human approval."
+reference = "I24 exact-byte approval and I25 immutable static artifacts."
+fixture = "Two approved versions, revoked card, stale cache and failed deployment."
+acceptance = "Repeat refresh without drift, invalidate stale manifests and switch back only to a still-approved version. Block reintroduction of revoked data and document limits on recalling public copies."
+checks = ["scripts/refresh-showcase.sh --rehearse --synthetic"]
+
+[issues.I27]
+milestone = "M5"
+title = "Complete work-item details, bulk actions, drafts and activity"
+depends = ["I14"]
+paths = ["crates/ui/src/work_items/", "tests/parity/work_items/"]
+scope = "Cover detail panels, local drafts, attachments, activity and multi-select edits; leave remote upload jobs to I37."
+reference = "Plane work-item detail and bulk action flows in the pinned ledger."
+fixture = "Mixed-permission selection, interrupted draft, duplicate attachment and concurrent edit."
+acceptance = "Recover drafts after restart, preserve attachment references and show accurate per-item activity. Denied bulk entries remain unchanged; expose conflicts instead of overwriting edits."
+checks = ["cargo test --manifest-path crates/ui/Cargo.toml work_items", "scripts/differential.sh --suite work_items"]
+
+[issues.I28]
+milestone = "M5"
+title = "Cover cycles, modules, estimates, intake and templates"
+depends = ["I14"]
+paths = ["crates/ui/src/planning/", "tests/parity/planning/"]
+scope = "Implement planning assignments, intake decisions and template application; exclude analytics aggregation."
+reference = "Plane cycle, module, estimate and intake endpoints and UI transitions."
+fixture = "Completed cycle, active module, disabled estimate scale and repeated intake acceptance."
+acceptance = "Show consistent membership and totals across list and board. Apply defaults once; reject invalid scales or forbidden assignments and avoid duplicate accepted items on replay."
+checks = ["cargo test --manifest-path crates/ui/Cargo.toml planning", "scripts/differential.sh --suite planning"]
+
+[issues.I29]
+milestone = "M5"
+title = "Unify search and saved filters across advanced layouts"
+depends = ["I14"]
+paths = ["crates/ui/src/views/", "tests/parity/views/"]
+scope = "Share query state across saved views, calendar, spreadsheet and timeline; exclude public showcase rendering."
+reference = "Plane project views and Linear active-board filter observations."
+fixture = "Nested filters, tied ranks, undated issue, timezone boundary and inaccessible project."
+acceptance = "Reopening a saved view restores filters and stable order. Layouts agree on eligible IDs with explicit undated handling. Invalid filters surface errors and private matches never leak."
+checks = ["cargo test --manifest-path crates/ui/Cargo.toml views", "scripts/differential.sh --suite views"]
+
+[issues.I30]
+milestone = "M5"
+title = "Preserve pages, rich text, stickies and linked records"
+depends = ["I14"]
+paths = ["crates/ui/src/documents/", "tests/parity/documents/"]
+scope = "Implement offline editing, hierarchy and internal links; do not implement live coediting here."
+reference = "Plane pages, rich-text serialization and sticky workflows."
+fixture = "Nested page, mention, code block, sticky, deleted target and unsafe pasted markup."
+acceptance = "Round-trip supported formatting and stable links through backup. Explain broken targets, reject hierarchy cycles and ensure pasted content cannot execute or expose private targets."
+checks = ["cargo test --manifest-path crates/ui/Cargo.toml documents", "scripts/differential.sh --suite documents"]
+
+[issues.I31]
+milestone = "M5"
+title = "Reconcile home, analytics, profiles, inbox and notifications"
+depends = ["I14"]
+paths = ["crates/ui/src/personal/", "tests/parity/personal/"]
+scope = "Derive personal dashboards, notification preferences and read state from authorized events; exclude native delivery."
+reference = "Plane home widgets, analytics filters, profile and inbox behavior."
+fixture = "Duplicate mention, muted project, timezone rollover and revoked workspace membership."
+acceptance = "Counts and charts agree with scoped queries, read state survives restart and duplicate events notify once. Revoked work disappears from summaries and notification previews."
+checks = ["cargo test --manifest-path crates/ui/Cargo.toml personal", "scripts/differential.sh --suite personal"]
+
+[issues.I32]
+milestone = "M5"
+title = "Close settings, archive, localization and accessibility gaps"
+depends = ["I14"]
+paths = ["crates/ui/src/settings/", "crates/ui/locales/", "tests/browser/accessibility/"]
+scope = "Cover workspace/project preferences, archive recovery, keyboard navigation and translated controls; exclude server administration."
+reference = "Plane settings and archive routes, locale keys and shortcut behavior."
+fixture = "Keyboard-only user, long translated labels, missing translation, archived project and non-admin."
+acceptance = "Restore archived work with links intact; reject unauthorized changes. Verify focus return, accessible labels, shortcut conflicts and fallback text without exposing raw keys."
+checks = ["cargo test --manifest-path crates/ui/Cargo.toml settings", "python3 -m unittest discover -s tests/browser/accessibility"]
+
+[issues.I33]
+milestone = "M6"
+title = "Authenticate service users and enforce workspace administration"
+depends = ["I13"]
+paths = ["crates/service/src/auth/", "crates/service/src/admin/", "tests/service/auth/"]
+scope = "Implement optional sessions, role changes, invitations and admin actions; keep local-only workspaces independent."
+reference = "Plane admin and workspace membership contracts plus I11 authorization rules."
+fixture = "Expired invite, reused token, demoted administrator and two isolated workspaces."
+acceptance = "Redeem invitations once and audit permission changes. Reject expired credentials and cross-tenant requests, invalidate revoked access promptly and preserve local startup without a server."
+checks = ["cargo test --manifest-path crates/service/Cargo.toml auth"]
+
+[issues.I34]
+milestone = "M6"
+title = "Synchronize disconnected replicas without silent overwrites"
+depends = ["I33", "I10"]
+paths = ["crates/sync/", "tests/service/replicas/"]
+scope = "Persist operation logs, resume cursors, tombstones, retries and conflict decisions; leave presence ephemeral."
+reference = "I11 operation IDs, revisions, ordering and deletion semantics."
+fixture = "Two offline replicas edit the same field, delete versus edit, then reconnect with reordered duplicate batches and a revoked writer."
+acceptance = "Converge nonconflicting operations exactly once. Show actionable conflicting versions and retain losing edits until resolution. Resume after a crash and reject unauthorized replay."
+checks = ["cargo test --manifest-path crates/sync/Cargo.toml", "scripts/campaign.sh --profile pr --seed 42"]
+
+[issues.I35]
+milestone = "M6"
+title = "Coordinate live edits and expire disconnected presence"
+depends = ["I34", "I30"]
+paths = ["crates/live/", "tests/service/live/"]
+scope = "Separate durable document changes from transient cursors and presence; do not persist presence in backups."
+reference = "Plane live editing sessions and I34 reconnect semantics."
+fixture = "Two editors on one paragraph, dropped connection, stale cursor and access revoked mid-session."
+acceptance = "Reconnect converges or surfaces a recoverable conflict without dropping text. Expire stale participants and terminate unauthorized streams without broadcasting private updates."
+checks = ["cargo test --manifest-path crates/live/Cargo.toml", "scripts/differential.sh --suite live"]
+
+[issues.I36]
+milestone = "M6"
+title = "Reproduce scoped Plane APIs and public space permissions"
+depends = ["I33", "I08"]
+paths = ["crates/service/src/api/", "crates/service/src/space/", "tests/parity/api/"]
+scope = "Implement ledger-backed request, pagination, error and sharing contracts; distinguish authenticated service spaces from static mirrors."
+reference = "Plane app, external API and space routes with contract tests at the ledger pin."
+fixture = "Paginated collection, anonymous reader, expired share and a private related work item."
+acceptance = "Compare status, response shape, ordering and effects to reference traces. Anonymous reads cannot traverse private edges; revoked shares and unauthorized mutations fail consistently."
+checks = ["cargo test --manifest-path crates/service/Cargo.toml api", "scripts/differential.sh --suite api"]
+
+[issues.I37]
+milestone = "M6"
+title = "Recover background jobs, integrations, webhooks and asset transfers"
+depends = ["I33", "I10"]
+paths = ["crates/jobs/", "crates/integrations/", "runbooks/service-recovery.md"]
+scope = "Implement durable upload/export jobs, delivery retries, failure queues and recovery; no external production credentials in tests."
+reference = "Plane webhook, integration and export side effects and I11 idempotency rules."
+fixture = "Fake receiver returning 503, duplicate delivery, interrupted upload and worker crash after acknowledgement."
+acceptance = "Bound retries and expose exhausted jobs for replay. Verify checksums and tenant authorization, redact secrets and demonstrate restart without losing or duplicating committed effects."
+checks = ["cargo test --manifest-path crates/jobs/Cargo.toml", "cargo test --manifest-path crates/integrations/Cargo.toml"]
+
+[issues.I38]
+milestone = "M7"
+title = "Inventory Plane MCP operations and Linear agent workflows"
+depends = ["I02", "I17"]
+paths = ["roadmap/mcp.toml", "scripts/check_mcp_inventory.py", "tests/mcp/inventory/"]
+scope = "Map each operation to local, service-only, unsupported or intentionally different behavior; no tool implementations."
+reference = "Plane MCP 44112ce6e2110fb9fa0e81f1ed9125877db77737 plane_mcp/tools: 33 tools and 233 documented operations at baseline."
+fixture = "One multi-operation tool, an alias, a service-only action and a sanitized Linear agent sequence."
+acceptance = "Reconcile baseline counts with explicit drift explanations. Record schema, permissions, evidence and compatibility for each entry; fail duplicate, missing and stub-as-passing rows."
+checks = ["python3 scripts/check_mcp_inventory.py"]
+
+[issues.I39]
+milestone = "M7"
+title = "Expand local stdio tool families with conformance fixtures"
+depends = ["I38"]
+paths = ["crates/mcp/src/tools/", "tests/mcp/conformance/"]
+scope = "Implement the local inventory against shared commands and queries; do not advertise remote-only or stub operations."
+reference = "I38 pinned tool schemas and Linear agent scenarios."
+fixture = "Discovery, paginated search, dependent mutations, malformed arguments and imported descriptions containing instructions."
+acceptance = "Compare schemas, errors, pagination and effects for every advertised operation. Treat content as inert data; reject unauthorized writes and verify replay against SQLite after restart."
+checks = ["cargo test --manifest-path crates/mcp/Cargo.toml conformance", "python3 scripts/check_mcp_inventory.py"]
+
+[issues.I40]
+milestone = "M7"
+title = "Serve authenticated Streamable HTTP MCP with scoped audit trails"
+depends = ["I39", "I33"]
+paths = ["crates/mcp-http/", "tests/mcp/remote/"]
+scope = "Expose service-backed operations with scoped credentials and documented compatibility decisions; never expose local stdio implicitly."
+reference = "MCP Streamable HTTP transport and I38 service-only operation inventory."
+fixture = "Read-only session, interrupted stream, repeated request ID, expired credential and cross-workspace write."
+acceptance = "Resume valid sessions with no duplicate mutation. Enforce scopes per call, reject revoked or wrong-tenant requests and audit outcome and actor without secrets or private bodies."
+checks = ["cargo test --manifest-path crates/mcp-http/Cargo.toml", "python3 scripts/check_mcp_inventory.py"]
+
+[issues.I41]
+milestone = "M7"
+title = "Integrate native navigation, notifications, tray and updates"
+depends = ["I16"]
+paths = ["apps/desktop/src-tauri/src/native/", "tests/desktop/native/"]
+scope = "Wire platform menus, shortcuts, deep links, tray lifecycle, notification preferences and signed updates; exclude installer production."
+reference = "Shared Leptos navigation and Tauri platform capability boundaries."
+fixture = "Cold-start issue link, unsupported URL, muted notification, dirty draft and invalid update signature."
+acceptance = "Focus the intended workspace once, respect shortcuts and notification settings, and preserve drafts across hide/reopen. Reject untrusted links and invalid updates without replacing the running version."
+checks = ["nix develop .#desktop -c cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml native"]
+
+[issues.I42]
+milestone = "M7"
+title = "Exercise installed desktop builds on Linux, macOS and Windows"
+depends = ["I41", "I17"]
+paths = [".github/workflows/desktop.yml", "packaging/", "tests/desktop/installed/"]
+scope = "Build platform installers and run the same installed-app scenario; leave public release publication to I45."
+reference = "M2 offline create, move, restart, cross-store restore and local MCP observation."
+fixture = "Clean OS profile and previous-version database on each native runner, plus an interrupted upgrade."
+acceptance = "Install, launch offline, exercise the shared scenario, upgrade and uninstall without losing user data. Attach per-platform logs and hashes; a missing runner or skipped scenario fails."
+checks = ["cargo tauri build", "python3 -m unittest discover -s tests/desktop/installed"]
+
+[issues.I43]
+milestone = "M8"
+title = "Turn uncovered capabilities into independently verifiable child issues"
+depends = ["I27", "I28", "I29", "I30", "I31", "I32", "I34", "I35", "I36", "I37", "I39", "I40", "I42"]
+paths = ["scripts/parity_gaps.py", "scripts/test_parity_gaps.py", "roadmap/gaps.toml"]
+scope = "Reconcile ledger and MCP inventories with GitHub by stable capability ID; never mark a row verified because an issue exists."
+reference = "I02 ledger, I38 inventory and I03 issue contract format."
+fixture = "Uncovered endpoint, unsupported tool, stale evidence and an existing human-edited child."
+acceptance = "Every uncovered in-scope row maps to a one-PR child with blockers, ownership, checks and evidence. Repeated planning creates no duplicates and flags stale or missing coverage."
+checks = ["python3 scripts/parity_gaps.py --dry-run", "python3 -m unittest discover -s scripts -p 'test_parity_gaps.py'"]
+
+[issues.I44]
+milestone = "M8"
+title = "Run full differential, performance, upgrade and recovery campaigns"
+depends = ["I43", "I07", "I09", "I10", "I26"]
+paths = ["verification/release/", "scripts/verify-release.sh", ".github/workflows/verify-release.yml"]
+scope = "Aggregate repeatable release verification across supported clients and optional service; do not publish binaries here."
+reference = "Pinned Plane and model traces, I07 timing baselines, I09 controls and I42 installed scenarios."
+fixture = "Prior release workspace, large synthetic board, interrupted migration, replica partition and known-bad trace."
+acceptance = "Record platform, versions, seeds, nonzero counts, p50/p95 and recovery outcomes. Block missing references, failed controls, unverified child capabilities or unexplained divergence; retain minimized failures."
+checks = ["scripts/dev-check.sh --tier full", "scripts/verify-release.sh --profile full"]
+
+[issues.I45]
+milestone = "M8"
+title = "Publish reproducible artifacts, parity evidence and limitations"
+depends = ["I44", "I04"]
+paths = [".github/workflows/release.yml", "scripts/release.sh", "releases/"]
+scope = "Version reports, source pins, checksums, installer provenance, recovery guidance and known limitations; exclude private inputs and unsupported claims."
+reference = "I44 exact-revision verification bundle and ledger status for every in-scope capability."
+fixture = "Two clean rebuilds, a mismatched artifact digest and an unverified capability."
+acceptance = "Verify reproducibility before signing, link immutable evidence and disclose service-only or unsupported behavior. Reject mismatched artifacts and withhold parity claims whenever any in-scope row is unverified."
+checks = ["scripts/release.sh --dry-run", "scripts/verify-release.sh --profile full"]

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Irontomb",
+  "version": "0.1.0",
+  "identifier": "app.irontomb.desktop",
+  "build": {
+    "frontendDist": "dist",
+    "beforeBuildCommand": "cd ../web && trunk build --locked true --release --public-url / --dist ../desktop/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Irontomb", "width": 1280, "height": 840 }],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    }
+  },
+  "bundle": { "active": true, "icon": ["icons/256x256.png", "icons/icon.ico"] }
+}

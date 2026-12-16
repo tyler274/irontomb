@@ -1,0 +1,13 @@
+[package]
+name = "irontomb-store"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+dirs = "6"
+irontomb-core = { path = "../core" }
+rusqlite = { version = "0.41", features = ["bundled"] }
+
+[dev-dependencies]
+loom = "0.7"
+tempfile = "3"

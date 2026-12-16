@@ -1,0 +1,98 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.select.outputs.scope }}
+      host: ${{ steps.select.outputs.host }}
+      wasm: ${{ steps.select.outputs.wasm }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
+      - run: python3 scripts/check_skills.py
+      - run: node --test apps/web/storage.test.cjs
+      - id: select
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == pull_request && -n $CI_BASE ]]; then
+            python3 scripts/ci_scope.py --github-output "$GITHUB_OUTPUT"
+          else
+            python3 scripts/ci_scope.py --full --github-output "$GITHUB_OUTPUT"
+          fi
+
+  host:
+    needs: scope
+    if: needs.scope.outputs.host == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain && rustc -Vv
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: host-dev-${{ hashFiles('rust-toolchain.toml', 'flake.lock', 'Cargo.lock') }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - run: scripts/dev-check.sh --tier pre-commit --lane host
+        env:
+          CI_SCOPE: ${{ needs.scope.outputs.scope }}
+
+  wasm:
+    needs: scope
+    if: needs.scope.outputs.wasm == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain && rustc -Vv
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: wasm32-unknown-unknown-dev-${{ hashFiles('rust-toolchain.toml', 'flake.lock', 'Cargo.lock') }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - run: scripts/dev-check.sh --tier pre-commit --lane wasm
+        env:
+          CI_SCOPE: ${{ needs.scope.outputs.scope }}
+
+  required:
+    if: always()
+    needs: [scope, host, wasm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - env:
+          SELECTION: ${{ needs.scope.result }}
+          SCOPE: ${{ needs.scope.outputs.scope }}
+          HOST: ${{ needs.host.result }}
+          WASM: ${{ needs.wasm.result }}
+        run: |
+          echo "selection=$SELECTION scope=$SCOPE host=$HOST wasm=$WASM"
+          test "$SELECTION" = success
+          python3 scripts/ci_scope.py --verify "$SCOPE" "$HOST" "$WASM"
