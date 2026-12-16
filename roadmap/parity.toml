@@ -1,44 +1,197 @@
+# Sources are repository-relative at the pinned revision (default: makeplane/plane).
+# Members are inventory, not test results. Group redirects with their destination;
+# verification covers the whole row. Split independently verified subsets first.
 [references]
 plane = "64bcbdff3e02164be9a35b89485cd66eb83614fe"
 plane_mcp = "44112ce6e2110fb9fa0e81f1ed9125877db77737"
+
+# Web members are route patterns relative to the app mount; / denotes index.
+[capabilities.sign_in]
+source = "apps/web/app/routes/core.ts"
+owner = "I33"
+status = "missing"
+members = ["/", "sign-in", "signin", "login"]
+
+[capabilities.accounts]
+source = "apps/web/app/routes/core.ts"
+owner = "I33"
+status = "missing"
+members = ["sign-up", "accounts/sign-up", "register", "accounts/forgot-password", "accounts/reset-password", "accounts/set-password"]
+
+[capabilities.onboarding]
+source = "apps/web/app/routes/core.ts"
+owner = "I33"
+status = "missing"
+members = ["create-workspace", "onboarding", "invitations", "workspace-invitations"]
+
+[capabilities.personal]
+source = "apps/web/app/routes/core.ts"
+owner = "I31"
+status = "missing"
+members = [
+  ":workspaceSlug", ":workspaceSlug/notifications", ":workspaceSlug/analytics", ":workspaceSlug/analytics/:tabId",
+  ":workspaceSlug/profile/:userId", ":workspaceSlug/profile/:userId/:profileViewId", ":workspaceSlug/profile/:userId/activity",
+]
 
 [capabilities.work_items]
 source = "apps/web/app/routes/core.ts"
 owner = "I14"
 status = "partial"
+members = [":workspaceSlug/projects", ":workspaceSlug/projects/:projectId/issues"]
 
+[capabilities.detail]
+source = "apps/web/app/routes/core.ts"
+owner = "I27"
+status = "missing"
+members = [":workspaceSlug/browse/:workItem", ":workspaceSlug/drafts", ":workspaceSlug/projects/:projectId/issues/:issueId"]
+
+[capabilities.planning]
+source = "apps/web/app/routes/core.ts"
+owner = "I28"
+status = "missing"
+members = [
+  ":workspaceSlug/active-cycles", ":workspaceSlug/projects/:projectId/cycles", ":workspaceSlug/projects/:projectId/cycles/:cycleId",
+  ":workspaceSlug/projects/:projectId/modules", ":workspaceSlug/projects/:projectId/modules/:moduleId",
+  ":workspaceSlug/projects/:projectId/intake", ":workspaceSlug/projects/:projectId/inbox",
+]
+
+[capabilities.views]
+source = "apps/web/app/routes/core.ts"
+owner = "I29"
+status = "missing"
+members = [
+  ":workspaceSlug/workspace-views", ":workspaceSlug/workspace-views/:globalViewId",
+  ":workspaceSlug/projects/:projectId/views", ":workspaceSlug/projects/:projectId/views/:viewId",
+]
+
+[capabilities.documents]
+source = "apps/web/app/routes/core.ts"
+owner = "I30"
+status = "missing"
+members = [":workspaceSlug/stickies", ":workspaceSlug/projects/:projectId/pages", ":workspaceSlug/projects/:projectId/pages/:pageId"]
+
+[capabilities.archives]
+source = "apps/web/app/routes/core.ts"
+owner = "I32"
+status = "missing"
+members = [
+  ":workspaceSlug/projects/archives", ":workspaceSlug/projects/:projectId/archives/issues",
+  ":workspaceSlug/projects/:projectId/archives/issues/:archivedIssueId",
+  ":workspaceSlug/projects/:projectId/archives/cycles", ":workspaceSlug/projects/:projectId/archives/modules",
+]
+
+[capabilities.settings]
+source = "apps/web/app/routes/core.ts"
+owner = "I32"
+status = "missing"
+members = [
+  "profile/*", "settings/profile/:profileTabId", ":workspaceSlug/settings/account/*", ":workspaceSlug/settings/api-tokens",
+  ":workspaceSlug/settings", ":workspaceSlug/settings/members", ":workspaceSlug/settings/billing",
+  ":workspaceSlug/settings/exports", ":workspaceSlug/settings/webhooks", ":workspaceSlug/settings/webhooks/:webhookId",
+]
+
+[capabilities.project_settings]
+source = "apps/web/app/routes/core.ts"
+owner = "I32"
+status = "missing"
+members = [
+  ":workspaceSlug/projects/:projectId/settings/*", ":workspaceSlug/settings/projects", ":workspaceSlug/settings/projects/:projectId",
+  ":workspaceSlug/settings/projects/:projectId/members", ":workspaceSlug/settings/projects/:projectId/features/cycles",
+  ":workspaceSlug/settings/projects/:projectId/features/modules", ":workspaceSlug/settings/projects/:projectId/features/views",
+  ":workspaceSlug/settings/projects/:projectId/features/pages", ":workspaceSlug/settings/projects/:projectId/features/intake",
+  ":workspaceSlug/settings/projects/:projectId/states", ":workspaceSlug/settings/projects/:projectId/labels",
+  ":workspaceSlug/settings/projects/:projectId/estimates", ":workspaceSlug/settings/projects/:projectId/automations",
+]
+
+# Django mounts, then module families within the app and external API registries.
 [capabilities.api]
 source = "apps/api/plane/urls.py"
 owner = "I36"
 status = "missing"
+members = ["api/", "api/public/", "api/instances/", "api/v1/", "auth/", "/"]
+
+# Conditional mounts, not part of the default API.
+[capabilities.api_schema]
+source = "apps/api/plane/urls.py"
+owner = "I36"
+status = "missing"
+members = ["api/schema/", "api/schema/swagger-ui/", "api/schema/redoc/"]
+
+[capabilities.debug_toolbar]
+source = "apps/api/plane/urls.py"
+owner = "I36"
+status = "unsupported"
+members = ["__debug__/"]
+reason = "Optional Django development tooling; no equivalent in the Rust service."
 
 [capabilities.app_api]
 source = "apps/api/plane/app/urls/__init__.py"
 owner = "I36"
 status = "missing"
+members = [
+  "analytic", "api", "asset", "cycle", "estimate", "external", "intake", "issue", "module", "notification",
+  "page", "project", "search", "state", "user", "views", "webhook", "workspace", "timezone", "exporter",
+]
 
+[capabilities.external_api]
+source = "apps/api/plane/api/urls/__init__.py"
+owner = "I36"
+status = "missing"
+members = ["asset", "cycle", "intake", "label", "member", "module", "project", "state", "user", "work_item", "invite", "sticky"]
+
+# Contract suite globs include all modules, not just passing examples.
 [capabilities.contracts]
 source = "apps/api/plane/tests/contract"
 owner = "I08"
 status = "missing"
+members = ["app/test_*.py", "api/test_*.py"]
 
 [capabilities.admin]
-source = "apps/admin"
+source = "apps/admin/app/routes.ts"
 owner = "I33"
 status = "missing"
+members = ["/", "general", "workspace", "workspace/create", "email", "ai", "image", "*"]
+
+[capabilities.admin_auth]
+source = "apps/admin/app/routes.ts"
+owner = "I33"
+status = "missing"
+members = ["authentication", "authentication/github", "authentication/gitlab", "authentication/google", "authentication/gitea"]
 
 [capabilities.spaces]
-source = "apps/space"
+source = "apps/space/app/routes.ts"
 owner = "I36"
 status = "missing"
+members = ["/", ":workspaceSlug/:projectId", "issues/:anchor", "*"]
 
 [capabilities.live]
-source = "apps/live"
+source = "apps/live/src/controllers/collaboration.controller.ts"
 owner = "I35"
 status = "missing"
+members = ["WS /collaboration/"]
 
+[capabilities.live_documents]
+source = "apps/live/src/controllers/document.controller.ts"
+owner = "I35"
+status = "missing"
+members = ["POST /convert-document/"]
+
+[capabilities.live_pdf]
+source = "apps/live/src/controllers/pdf-export.controller.ts"
+owner = "I37"
+status = "missing"
+members = ["POST /pdf-export/"]
+
+[capabilities.live_health]
+source = "apps/live/src/controllers/health.controller.ts"
+owner = "I37"
+status = "missing"
+members = ["GET /health/"]
+
+# makeplane/plane-mcp-server: operation-level inventory belongs to I38.
 [capabilities.tools]
 reference = "plane_mcp"
 source = "plane_mcp/tools/registry.py"
 owner = "I38"
 status = "partial"
+members = ["tool registry"]
