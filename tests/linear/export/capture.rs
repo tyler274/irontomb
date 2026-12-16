@@ -453,6 +453,141 @@ fn reject_checksummed_incomplete_nested_rows_on_replay() {
     assert_eq!(fs::read(file).unwrap(), bytes);
 }
 
+fn reject_progress_change(root: &Path, change: impl FnOnce(&mut Snapshot)) {
+    let path = root.join("snapshot.json");
+    let original = fs::read(&path).unwrap();
+    let mut artifact: Artifact = serde_json::from_slice(&original).unwrap();
+    change(&mut artifact.snapshot);
+    artifact.sha256 = digest(&artifact.snapshot).unwrap();
+    let bytes = serde_json::to_vec(&artifact).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let result = capture(root, |_| panic!("invalid progress requested data"), no_wait);
+    assert_eq!(result.err(), Some(Failure::Integrity));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    fs::write(path, original).unwrap();
+}
+
+#[test]
+fn reject_completion_with_outstanding_comments_cursor() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("run");
+    let result = capture(
+        &root,
+        |q| {
+            if !q["variables"]["after"].is_null() {
+                return status(403);
+            }
+            let comments = q["query"].as_str().unwrap().contains("comments(first:");
+            page(q, json!([]), comments.then_some("saved"))
+        },
+        no_wait,
+    );
+    assert_eq!(result.err(), Some(Failure::Access));
+    let partial = load(&root.join("snapshot.json")).unwrap();
+    assert_eq!(partial.finished_connections, 3);
+    assert_eq!(partial.cursor.as_deref(), Some("saved"));
+    assert!(partial.seen.contains("saved"));
+    reject_progress_change(&root, |s| s.finished_connections = 4);
+    reject_progress_change(&root, |s| s.seen.clear());
+    reject_progress_change(&root, |s| s.cursor = Some("unknown".into()));
+    reject_progress_change(&root, |s| {
+        s.seen.insert(String::new());
+    });
+    reject_progress_change(&root, |s| {
+        s.cursor = Some(String::new());
+        s.seen.insert(String::new());
+    });
+    reject_progress_change(&root, |s| {
+        s.entities.remove("comments");
+    });
+    reject_progress_change(&root, |s| {
+        s.entities.remove("teams");
+    });
+    reject_progress_change(&root, |s| {
+        s.cursor = None;
+        s.seen.clear();
+    });
+    let interrupted = capture(
+        &root,
+        |q| {
+            if q["variables"]["after"] == "saved" {
+                return page(q, json!([]), Some("another"));
+            }
+            status(403)
+        },
+        no_wait,
+    );
+    assert_eq!(interrupted.err(), Some(Failure::Access));
+    assert_eq!(load(&root.join("snapshot.json")).unwrap().seen.len(), 2);
+    let complete = capture(
+        &root,
+        |q| {
+            assert_eq!(q["variables"]["after"], "another");
+            page(q, json!([]), None)
+        },
+        no_wait,
+    )
+    .unwrap();
+    assert_eq!(complete.finished_connections, 4);
+    assert!(complete.seen.is_empty() && complete.cursor.is_none());
+}
+
+#[test]
+fn reject_missing_completed_collection_before_reporting() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("run");
+    let empty = load(&root.join("snapshot.json")).unwrap();
+    assert_eq!(empty.finished_connections, 0);
+    assert!(empty.entities.is_empty());
+    let complete = capture(&root, |q| page(q, json!([]), None), no_wait).unwrap();
+    assert_eq!(complete.entities.len(), 4);
+    assert!(complete.entities.values().all(BTreeMap::is_empty));
+    reject_progress_change(&root, |s| {
+        s.entities.remove("comments");
+    });
+    reject_progress_change(&root, |s| {
+        s.entities.insert("unknown".into(), BTreeMap::new());
+    });
+    reject_progress_change(&root, |s| s.finished_connections = usize::MAX);
+    reject_progress_change(&root, |s| {
+        s.seen.insert("stale".into());
+    });
+    reject_progress_change(&root, |s| s.viewer = None);
+    reject_progress_change(&root, |s| s.organization = Some("invalid".into()));
+    reject_progress_change(&root, |s| *s = Snapshot::default());
+    let replay = capture(&root, |_| panic!(), no_wait).unwrap();
+    assert_eq!(digest(&complete).unwrap(), digest(&replay).unwrap());
+}
+
+#[test]
+fn reject_future_or_substituted_collection_at_boundary() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("run");
+    let result = capture(
+        &root,
+        |q| {
+            if q["query"].as_str().unwrap().contains("teams(first:") {
+                page(q, json!([]), None)
+            } else {
+                status(403)
+            }
+        },
+        no_wait,
+    );
+    assert_eq!(result.err(), Some(Failure::Access));
+    reject_progress_change(&root, |s| {
+        s.entities.insert("issues".into(), BTreeMap::new());
+    });
+    reject_progress_change(&root, |s| {
+        s.entities.remove("teams");
+        s.entities.insert("projects".into(), BTreeMap::new());
+    });
+    reject_progress_change(&root, |s| {
+        s.seen.insert("stale".into());
+    });
+    capture(&root, |q| page(q, json!([]), None), no_wait).unwrap();
+}
+
 #[test]
 fn refuse_excessive_delay_and_retry_graphql_throttle() {
     let mut attempts = 0;

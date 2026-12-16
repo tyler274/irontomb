@@ -144,6 +144,7 @@ fn load(path: &Path) -> Result<Snapshot> {
     if artifact.version != 1 || artifact.sha256 != digest(&artifact.snapshot)? {
         return Err(Failure::Integrity);
     }
+    artifact.snapshot.validate_progress()?;
     for (kind, rows) in &artifact.snapshot.entities {
         for (id, node) in rows {
             if validate_row(kind, node).as_ref() != Ok(id) {
@@ -297,6 +298,43 @@ fn validate_row(kind: &str, node: &Value) -> Result<String> {
 }
 
 impl Snapshot {
+    fn validate_progress(&self) -> Result<()> {
+        // Only accepted pages are persisted. Even an empty page creates a map
+        // and binds both identities. The pristine state exists only in memory.
+        for identity in [&self.viewer, &self.organization] {
+            let id = identity.as_deref().ok_or(Failure::Integrity)?;
+            if Uuid::parse_str(id)
+                .map_err(|_| Failure::Integrity)?
+                .to_string()
+                != id
+            {
+                return Err(Failure::Integrity);
+            }
+        }
+        let finished = self.finished_connections;
+        let started = match &self.cursor {
+            Some(cursor)
+                if finished < CONNECTIONS.len()
+                    && self.seen.contains(cursor)
+                    && !self.seen.contains("") =>
+            {
+                finished + 1
+            }
+            None if self.seen.is_empty() => finished,
+            _ => return Err(Failure::Integrity),
+        };
+        let prefix = CONNECTIONS.get(..started).ok_or(Failure::Integrity)?;
+        if prefix.is_empty()
+            || self.entities.len() != started
+            || prefix
+                .iter()
+                .any(|(kind, _)| !self.entities.contains_key(*kind))
+        {
+            return Err(Failure::Integrity);
+        }
+        Ok(())
+    }
+
     fn accept(&mut self, kind: &str, data: &Value) -> Result<()> {
         let viewer = uuid(&data["viewer"]["id"])?;
         let org = uuid(&data["viewer"]["organization"]["id"])?;
@@ -347,6 +385,7 @@ fn capture(
         let payload = json!({"query":query,"variables":{"after":state.cursor}});
         let body = fetch(&payload, &mut read, &mut sleep)?;
         state.accept(kind, &body["data"])?;
+        state.validate_progress()?;
         let artifact = Artifact {
             version: 1,
             sha256: digest(&state)?,
@@ -373,10 +412,19 @@ fn main() -> ExitCode {
     if std::env::var_os("CI").is_some() {
         return ExitCode::FAILURE;
     }
-    match capture(Path::new(&path), request, std::thread::sleep) {
-        Ok(state) => {
-            for (kind, _) in CONNECTIONS {
-                println!("{kind}: {}", state.entities[kind].len());
+    let counts = capture(Path::new(&path), request, std::thread::sleep).and_then(|state| {
+        CONNECTIONS
+            .into_iter()
+            .map(|(kind, _)| {
+                let rows = state.entities.get(kind).ok_or(Failure::Integrity)?;
+                Ok((kind, rows.len()))
+            })
+            .collect::<Result<Vec<_>>>()
+    });
+    match counts {
+        Ok(counts) => {
+            for (kind, count) in counts {
+                println!("{kind}: {count}");
             }
             ExitCode::SUCCESS
         }
