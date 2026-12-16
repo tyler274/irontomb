@@ -20,3 +20,9 @@ Validate with `cargo run -p irontomb-core --example check_backup -- /private/boa
 Use `nix develop .#agent -c scripts/dev-check.sh --tier touched` for iteration and `--tier full` before handoff. Run `node --test apps/web/storage.test.cjs` separately. The standalone desktop package has its own lockfile. `VERUS_BIN=/absolute/path/to/verus nix develop .#verifier -c scripts/run-verus.sh` expects Verus 0.2026.12.13.c2ee748 and rustup toolchain 1.100.1. The proofs cover allocation and conditional replacement models. Loom models a serialized writer around the production replacement rule, not SQLite internals.
 
 See [the milestones](https://github.com/tyler274/irontomb/milestones), [agent workflow](AGENTS.md) and [parity ledger](roadmap/parity.toml). This is an independent implementation. Plane and Plane MCP are behavioral references, not bundled dependencies. No full parity, hosted collaboration, public data mirror or production migration is claimed.
+
+## Source and publishing
+
+No open-source license has been granted for Irontomb yet. Public visibility does not change the rights in this code. Plane is AGPL-3.0-only. Keep its code and assets out of this independent implementation. The repository owner reviews new dependencies and shared contract changes.
+
+Run `python3 scripts/check_public.py` on the Git index before pushing. It rejects known snapshot formats, not arbitrary personal information. The manual Static web release workflow defaults to a build without deployment. Run `nix develop .#fuzz -c scripts/campaign.sh --profile pr --seed 42` for a backup parser smoke test.
