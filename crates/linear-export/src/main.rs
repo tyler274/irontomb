@@ -224,12 +224,64 @@ fn uuid(value: &Value) -> Result<String> {
         .to_string())
 }
 
+fn require_strings(node: &Value, fields: &[&str]) -> Result<()> {
+    if fields.iter().all(|field| node[*field].is_string()) {
+        Ok(())
+    } else {
+        Err(Failure::Incomplete)
+    }
+}
+
+// A selected nullable field may be explicitly null, never absent.
+fn nullable_string(node: &Value, field: &str) -> Result<()> {
+    match node.get(field) {
+        Some(Value::Null | Value::String(_)) => Ok(()),
+        _ => Err(Failure::Incomplete),
+    }
+}
+
+fn nullable_references(node: &Value, fields: &[&str]) -> Result<()> {
+    for field in fields {
+        let reference = node.get(*field).ok_or(Failure::Incomplete)?;
+        if !reference.is_null() {
+            uuid(&reference["id"])?;
+        }
+    }
+    Ok(())
+}
+
 fn validate_row(kind: &str, node: &Value) -> Result<String> {
     let id = uuid(&node["id"])?;
+    nullable_string(node, "archivedAt")?;
     let connection = match kind {
-        "projects" => &node["teams"],
-        "issues" => &node["labels"],
-        "teams" | "comments" => return Ok(id),
+        "teams" => {
+            require_strings(node, &["key", "name"])?;
+            return Ok(id);
+        }
+        "comments" => {
+            require_strings(node, &["body", "createdAt", "updatedAt"])?;
+            nullable_references(node, &["user", "issue"])?;
+            return Ok(id);
+        }
+        "projects" => {
+            require_strings(node, &["name", "description", "url"])?;
+            &node["teams"]
+        }
+        "issues" => {
+            require_strings(
+                node,
+                &["identifier", "title", "url", "createdAt", "updatedAt"],
+            )?;
+            nullable_string(node, "description")?;
+            if !node["priority"].is_number() {
+                return Err(Failure::Incomplete);
+            }
+            uuid(&node["state"]["id"])?;
+            require_strings(&node["state"], &["name", "type"])?;
+            uuid(&node["team"]["id"])?;
+            nullable_references(node, &["project", "assignee", "parent", "cycle"])?;
+            &node["labels"]
+        }
         _ => return Err(Failure::Incomplete),
     };
     if connection["pageInfo"]["hasNextPage"] != false {

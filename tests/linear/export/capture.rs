@@ -4,6 +4,25 @@ use std::os::unix::fs::{MetadataExt, symlink};
 const A: &str = "00000000-0000-4000-8000-000000000001";
 const B: &str = "00000000-0000-4000-8000-000000000002";
 
+fn row(kind: &str) -> Value {
+    let date = "2026-01-01T00:00:00Z";
+    match kind {
+        "teams" => json!({"id":A,"key":"SYN","name":"Test","archivedAt":null}),
+        "projects" => {
+            json!({"id":A,"name":"Test","description":"","url":"https://example.invalid/p",
+            "archivedAt":null,"teams":{"nodes":[{"id":B}],"pageInfo":{"hasNextPage":false}}})
+        }
+        "issues" => json!({"id":A,"identifier":"SYN-1","title":"Test","description":null,
+            "url":"https://example.invalid/i","priority":2.0,"createdAt":date,"updatedAt":date,
+            "archivedAt":null,"state":{"id":B,"name":"New","type":"backlog"},"team":{"id":B},
+            "project":null,"assignee":null,"parent":null,"cycle":null,
+            "labels":{"nodes":[{"id":B,"name":"test"}],"pageInfo":{"hasNextPage":false}}}),
+        "comments" => json!({"id":A,"body":"Test","createdAt":date,"updatedAt":date,
+            "archivedAt":null,"user":null,"issue":null}),
+        _ => panic!("unknown kind"),
+    }
+}
+
 fn page(query: &Value, nodes: Value, next: Option<&str>) -> Result<Response> {
     let text = query["query"].as_str().unwrap();
     assert!(text.starts_with("query Snapshot") && text.contains("includeArchived: true"));
@@ -63,7 +82,7 @@ fn resume_after_429_interruption_and_revocation() {
                 1 => status(429),
                 2 => {
                     assert!(query["variables"]["after"].is_null());
-                    page(query, json!([{"id":A}]), Some("next"))
+                    page(query, json!([row("teams")]), Some("next"))
                 }
                 _ => {
                     assert_eq!(query["variables"]["after"], "next");
@@ -99,11 +118,10 @@ fn resume_after_429_interruption_and_revocation() {
             pages += 1;
             if pages == 1 {
                 assert_eq!(q["variables"]["after"], "next");
-                page(
-                    q,
-                    json!([{"id":A},{"id":B,"archivedAt":"2026-01-01"}]),
-                    None,
-                )
+                let mut archived = row("teams");
+                archived["id"] = json!(B);
+                archived["archivedAt"] = json!("2026-01-01T00:00:00Z");
+                page(q, json!([row("teams"), archived]), None)
             } else {
                 assert!(q["variables"]["after"].is_null());
                 page(q, json!([]), None)
@@ -114,7 +132,10 @@ fn resume_after_429_interruption_and_revocation() {
     .unwrap();
     assert_eq!(pages, 4);
     assert_eq!(state.entities["teams"].len(), 2);
-    assert_eq!(state.entities["teams"][B]["archivedAt"], "2026-01-01");
+    assert_eq!(
+        state.entities["teams"][B]["archivedAt"],
+        "2026-01-01T00:00:00Z"
+    );
     let replay = capture(
         &root,
         |_| panic!("completed replay requested data"),
@@ -143,7 +164,7 @@ fn reject_partial_pages_repeated_cursors_and_changed_identity() {
         let result = capture(
             &root,
             |q| {
-                let mut reply = page(q, json!([{"id":A}]), None)?;
+                let mut reply = page(q, json!([row("teams")]), None)?;
                 match case {
                     0 => reply.body["errors"] = json!([{"message":"synthetic secret"}]),
                     1 => reply.body["data"]["teams"]["nodes"][0]["id"] = json!("invalid"),
@@ -234,7 +255,7 @@ fn incomplete_nested_pages_do_not_advance() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("run");
         let file = root.join("snapshot.json");
-        let valid = json!({"id":A, (field):{"nodes":[{"id":B,"name":"test"}],"pageInfo":{"hasNextPage":false}}});
+        let valid = row(kind);
         let result = capture(
             &root,
             |q| {
@@ -258,7 +279,9 @@ fn incomplete_nested_pages_do_not_advance() {
             let mut bad = valid.clone();
             match case {
                 0 => bad[field]["nodes"] = Value::Null,
-                1 => bad = json!({"id":B}),
+                1 => {
+                    bad.as_object_mut().unwrap().remove(field);
+                }
                 2 => bad[field]["nodes"] = json!([null]),
                 3 => bad[field]["nodes"][0]["id"] = json!("invalid"),
                 4 => bad[field]["pageInfo"] = Value::Null,
@@ -282,16 +305,140 @@ fn incomplete_nested_pages_do_not_advance() {
 }
 
 #[test]
+fn selected_fields_must_be_present_and_typed() {
+    for (kind, _) in CONNECTIONS {
+        let valid = row(kind);
+        assert_eq!(validate_row(kind, &valid).unwrap(), A);
+        assert_eq!(
+            validate_row(kind, &json!({"id":A})),
+            Err(Failure::Incomplete)
+        );
+        for field in valid.as_object().unwrap().keys() {
+            let mut bad = valid.clone();
+            bad.as_object_mut().unwrap().remove(field);
+            assert_eq!(
+                validate_row(kind, &bad),
+                Err(Failure::Incomplete),
+                "missing {kind}.{field}"
+            );
+            bad[field] = json!(true);
+            assert_eq!(
+                validate_row(kind, &bad),
+                Err(Failure::Incomplete),
+                "boolean {kind}.{field}"
+            );
+            if !valid[field].is_null() {
+                bad[field] = Value::Null;
+                assert_eq!(
+                    validate_row(kind, &bad),
+                    Err(Failure::Incomplete),
+                    "null {kind}.{field}"
+                );
+            }
+        }
+    }
+    for (kind, fields) in [
+        (
+            "issues",
+            &["state", "team", "assignee", "cycle", "parent", "project"][..],
+        ),
+        ("comments", &["issue", "user"][..]),
+    ] {
+        for field in fields {
+            let mut item = row(kind);
+            item[*field] = json!({"id":B,"name":"New","type":"backlog"});
+            assert_eq!(validate_row(kind, &item).unwrap(), A);
+            item[*field]["id"] = json!("bad");
+            assert_eq!(validate_row(kind, &item), Err(Failure::Incomplete));
+        }
+    }
+    for field in ["name", "type"] {
+        let mut item = row("issues");
+        item["state"].as_object_mut().unwrap().remove(field);
+        assert_eq!(validate_row("issues", &item), Err(Failure::Incomplete));
+        item["state"][field] = json!(1);
+        assert_eq!(validate_row("issues", &item), Err(Failure::Incomplete));
+    }
+}
+
+#[test]
+fn id_only_comment_preserves_checkpoint_and_nullable_rows_replay() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("run");
+    let file = root.join("snapshot.json");
+    let mut kinds = CONNECTIONS.into_iter();
+    let result = capture(
+        &root,
+        |q| {
+            let (kind, _) = kinds.next().unwrap();
+            if kind == "comments" {
+                return status(403);
+            }
+            page(q, json!([row(kind)]), None)
+        },
+        no_wait,
+    );
+    assert_eq!(result.err(), Some(Failure::Access));
+    let before = fs::read(&file).unwrap();
+    let bad = capture(
+        &root,
+        |q| page(q, json!([row("comments"), {"id":B}]), None),
+        no_wait,
+    );
+    assert_eq!(bad.err(), Some(Failure::Incomplete));
+    assert_eq!(fs::read(&file).unwrap(), before);
+    let complete = capture(&root, |q| page(q, json!([row("comments")]), None), no_wait).unwrap();
+    let replay = capture(&root, |_| panic!(), no_wait).unwrap();
+    assert_eq!(digest(&complete).unwrap(), digest(&replay).unwrap());
+}
+
+#[test]
+fn reject_checksummed_malformed_selections_on_replay() {
+    for (kind, field) in [
+        ("comments", "body"),
+        ("teams", "name"),
+        ("projects", "description"),
+        ("issues", "team"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("run");
+        let file = root.join("snapshot.json");
+        let mut snapshot = capture(&root, |q| page(q, json!([]), None), no_wait).unwrap();
+        let mut item = row(kind);
+        item.as_object_mut().unwrap().remove(field);
+        snapshot
+            .entities
+            .get_mut(kind)
+            .unwrap()
+            .insert(A.into(), item);
+        let bytes = serde_json::to_vec(&Artifact {
+            version: 1,
+            sha256: digest(&snapshot).unwrap(),
+            snapshot,
+        })
+        .unwrap();
+        fs::write(&file, &bytes).unwrap();
+        assert_eq!(
+            capture(&root, |_| panic!(), no_wait).err(),
+            Some(Failure::Integrity)
+        );
+        assert_eq!(fs::read(file).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn reject_checksummed_incomplete_nested_rows_on_replay() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("run");
     let file = root.join("snapshot.json");
     let mut snapshot = capture(&root, |q| page(q, json!([]), None), no_wait).unwrap();
+    let mut project = row("projects");
+    project.as_object_mut().unwrap().remove("teams");
     snapshot
         .entities
         .get_mut("projects")
         .unwrap()
-        .insert(A.into(), json!({"id":A}));
+        .insert(A.into(), project);
     let bytes = serde_json::to_vec(&Artifact {
         version: 1,
         sha256: digest(&snapshot).unwrap(),
