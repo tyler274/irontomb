@@ -88,25 +88,30 @@
           pkgs = packages system;
           rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           craneLib = (crane.mkLib pkgs).overrideToolchain rust;
+          source = extra: pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions ([
+              ./Cargo.toml
+              ./Cargo.lock
+              (craneLib.fileset.commonCargoSources ./crates)
+              (craneLib.fileset.commonCargoSources ./apps/web)
+              (craneLib.fileset.commonCargoSources ./apps/mcp)
+            ] ++ extra);
+          };
           common = {
             pname = "irontomb";
             version = "workspace";
-            src = craneLib.cleanCargoSource (
-              pkgs.lib.fileset.toSource {
-                root = ./.;
-                fileset = pkgs.lib.fileset.unions [
-                  ./Cargo.toml
-                  ./Cargo.lock
-                  ./crates
-                  ./apps/web
-                  ./apps/mcp
-                ];
-              }
-            );
+            src = source [ ];
             CARGO_PROFILE = "dev";
             doCheck = false;
           };
           host = common // {
+            # Only the embedded adapter and synthetic fixtures, never export directories.
+            src = source [
+              ./crates/linear-export/src/transport.py
+              ./tests/linear/export/capture.rs
+              ./tests/linear/export/transport.py
+            ];
             cargoExtraArgs = "--locked --workspace --all-targets";
           };
           wasm = common // {
@@ -138,7 +143,12 @@
               cargo clippy ${host.cargoExtraArgs} -- -D warnings
             '';
             host-test = check host "host-test" ''
-              ${pkgs.cargo-nextest}/bin/cargo-nextest nextest run --locked --workspace --no-tests=fail
+              export PATH="${pkgs.lib.makeBinPath [ pkgs.python3 ]}:$PATH"
+              set -o pipefail
+              ${pkgs.cargo-nextest}/bin/cargo-nextest nextest run --locked --workspace \
+                --no-tests=fail --status-level pass --color never 2>&1 | tee nextest.log
+              # A nonempty workspace suite can still silently omit the Python-backed test.
+              grep -Eq 'PASS .*irontomb-linear-export .*tests::synthetic_https_headers_and_redirects$' nextest.log
               cargo test --locked --workspace --doc
             '';
             wasm-lint = check wasm "wasm-lint" ''
