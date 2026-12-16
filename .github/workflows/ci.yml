@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -24,6 +24,22 @@ jobs:
       scope: ${{ steps.select.outputs.scope }}
       host: ${{ steps.select.outputs.host }}
       wasm: ${{ steps.select.outputs.wasm }}
+      ui: ${{ steps.select.outputs.ui }}
+      mcp: ${{ steps.select.outputs.mcp }}
+      proof: ${{ steps.select.outputs.proof }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci_scope.py --github-output "$GITHUB_OUTPUT"
+
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -33,15 +49,47 @@ jobs:
       - run: python3 scripts/check_skills.py
       - run: python3 scripts/check_public.py
       - run: node --test apps/web/storage.test.cjs
-      - id: select
-        env:
-          CI_BASE: ${{ github.event.pull_request.base.sha }}
+
+  ui:
+    needs: scope
+    if: needs.scope.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: node --check apps/web/sw.js
+      - run: node --test apps/web/storage.test.cjs
+
+  mcp:
+    needs: scope
+    if: needs.scope.outputs.mcp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: cargo test --locked -p irontomb-mcp --test stdio
+
+  proof:
+    needs: scope
+    if: needs.scope.outputs.proof == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the pinned board model
         run: |
-          if [[ $GITHUB_EVENT_NAME == pull_request && -n $CI_BASE ]]; then
-            python3 scripts/ci_scope.py --github-output "$GITHUB_OUTPUT"
-          else
-            python3 scripts/ci_scope.py --full --github-output "$GITHUB_OUTPUT"
-          fi
+          version=0.2026.12.13.c2ee748
+          curl -fsSL --retry 3 "https://github.com/verus-lang/verus/releases/download/release/$version/verus-$version-x86-linux.zip" -o "$RUNNER_TEMP/verus.zip"
+          echo "89abcab3d7c28414c3f6b8a438e67a5d1f45d4432e67a6f565130be60d76e865  $RUNNER_TEMP/verus.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/verus.zip" -d "$RUNNER_TEMP"
+          rustup toolchain install 1.100.1 --profile minimal
+          VERUS_BIN="$RUNNER_TEMP/verus-x86-linux/verus" scripts/run-verus.sh
 
   host:
     needs: scope
@@ -81,7 +129,7 @@ jobs:
 
   required:
     if: always()
-    needs: [scope, host, wasm]
+    needs: [scope, policy, host, wasm, ui, mcp, proof]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -89,11 +137,5 @@ jobs:
         with:
           persist-credentials: false
       - env:
-          SELECTION: ${{ needs.scope.result }}
-          SCOPE: ${{ needs.scope.outputs.scope }}
-          HOST: ${{ needs.host.result }}
-          WASM: ${{ needs.wasm.result }}
-        run: |
-          echo "selection=$SELECTION scope=$SCOPE host=$HOST wasm=$WASM"
-          test "$SELECTION" = success
-          python3 scripts/ci_scope.py --verify "$SCOPE" "$HOST" "$WASM"
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci_scope.py --verify "$RESULTS"
