@@ -1,5 +1,6 @@
 """Validate the capability inventory offline. Never execute ledger commands."""
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -14,14 +15,34 @@ def relative(value):
     return text(value) and '\\' not in value and not {'', '.', '..'}.intersection(value.split('/'))
 
 
-def artifact(root, name):
-    if not relative(name):
-        return False
-    path = (root / name).resolve()
-    return path.is_relative_to(root.resolve()) and path.is_file() and path.stat().st_size > 0
+def artifact(root, name, ledger):
+    """Return the committed blob ID only for an unchanged, regular replay file."""
+    if not relative(name) or '\0' in name or '.git' in name.lower().split('/'):
+        return None
+    path = root.resolve() / name
+    try:
+        if path.resolve(strict=True) != path or not path.is_file() or not path.stat().st_size:
+            return None
+        if path == root.resolve() / 'roadmap/parity.toml' or (ledger.exists() and path.samefile(ledger)):
+            return None
+        # Literal pathspecs prevent a ledger entry from selecting some other file.
+        entry = subprocess.check_output(
+            ['git', '--literal-pathspecs', 'ls-tree', '-z', 'HEAD', '--', name],
+            cwd=root, stderr=subprocess.DEVNULL,
+        )
+        metadata, _, filename = entry.partition(b'\t')
+        if filename != name.encode() + b'\0' or not metadata.startswith((b'100644 blob ', b'100755 blob ')):
+            return None
+        blob = metadata.split()[-1]
+        actual = subprocess.check_output(['git', 'hash-object', '--no-filters', '--', name], cwd=root)
+        return blob if actual.strip() == blob else None
+    except (OSError, RuntimeError, subprocess.CalledProcessError):
+        return None
 
 
-def validate(data, issues, root=ROOT):
+def validate(data, issues, root=ROOT, ledger=None):
+    if ledger is None:
+        ledger = root / 'roadmap/parity.toml'
     refs = data.get('references')
     if not isinstance(refs, dict) or not {'plane', 'plane_mcp'} <= refs.keys():
         raise ValueError('missing reference pins')
@@ -55,19 +76,19 @@ def validate(data, issues, root=ROOT):
             raise ValueError(f'{key}: unknown status')
         if status == 'unsupported' and not text(row.get('reason')):
             raise ValueError(f'{key}: unsupported without reason')
-        # Reviewers replay the command; file presence is not a parity verdict.
-        if status == 'verified' and not (
-            text(row.get('command')) and artifact(root, row.get('fixture'))
-            and artifact(root, row.get('evidence'))
-        ):
-            raise ValueError(f'{key}: no reproducible evidence')
+        # Reviewers replay the command. Duplicate bytes are not separate evidence.
+        if status == 'verified':
+            fixture = artifact(root, row.get('fixture'), ledger)
+            evidence = artifact(root, row.get('evidence'), ledger)
+            if not text(row.get('command')) or not fixture or not evidence or fixture == evidence:
+                raise ValueError(f'{key}: no reproducible evidence')
 
 
 def load(path=ROOT / 'roadmap/parity.toml'):
     # TOML table names are the stable keys; duplicate declarations fail at parse time.
     ledger = tomllib.loads(path.read_text())
     issues = tomllib.loads((ROOT / 'roadmap/backlog.toml').read_text())['issues']
-    validate(ledger, issues)
+    validate(ledger, issues, ledger=path)
     return ledger
 
 

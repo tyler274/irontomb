@@ -6,6 +6,13 @@ plane = "64bcbdff3e02164be9a35b89485cd66eb83614fe"
 plane_mcp = "44112ce6e2110fb9fa0e81f1ed9125877db77737"
 
 # Web members are route patterns relative to the app mount; / denotes index.
+# The web entry point appends this after merging the core and extended routes.
+[capabilities.web_not_found]
+source = "apps/web/app/routes.ts"
+owner = "I32"
+status = "missing"
+members = ["*"]
+
 [capabilities.sign_in]
 source = "apps/web/app/routes/core.ts"
 owner = "I33"

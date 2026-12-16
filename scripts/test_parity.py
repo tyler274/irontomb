@@ -1,3 +1,4 @@
+import subprocess
 import tempfile
 import tomllib
 import unittest
@@ -77,10 +78,54 @@ class Ledger(unittest.TestCase):
                 self.data['references']['plane'] = value
                 self.check()
 
-    def test_verified_requires_replay_material(self):
+    def test_web_fallback_is_separate_from_core(self):
+        rows = parity.load()['capabilities'].values()
+        core = [m for r in rows if r['source'] == 'apps/web/app/routes/core.ts' for m in r['members']]
+        self.assertEqual(len(core), 68)
+        self.assertNotIn('*', core)
+        self.assertEqual([r['members'] for r in rows if r['source'] == 'apps/web/app/routes.ts'], [['*']])
+
+    def prepare_replay(self):
+        def git(*args):
+            subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
+
+        git('init', '-q')
         self.row.update(status='verified', command='replay board.trace', fixture='board.trace', evidence='result.txt')
         (self.root / 'board.trace').write_text('open tickets')
         (self.root / 'result.txt').write_text('board opened')
+        (self.root / 'roadmap').mkdir()
+        (self.root / 'roadmap/parity.toml').write_text('[references]')
+        (self.root / 'copy').write_text('open tickets')
+        (self.root / 'link').symlink_to('result.txt')
+        git('add', '.')
+        git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture')
+        (self.root / 'untracked').write_text('local only')
+
+    def test_reject_repository_metadata_and_aliases(self):
+        self.prepare_replay()
+        for name in ['.git/config', 'roadmap/parity.toml', 'board.trace', 'copy', 'link', 'untracked',
+                     './result.txt', 'roadmap/../result.txt', '/etc/hosts']:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'no reproducible evidence'):
+                self.row['evidence'] = name
+                self.check()
+        self.row['evidence'] = 'result.txt'
+        (self.root / 'result.txt').write_text('uncommitted changes')
+        with self.assertRaisesRegex(ValueError, 'no reproducible evidence'):
+            self.check()
+
+    def test_linked_worktree_git_file(self):
+        self.prepare_replay()
+        worktree = self.root / 'linked'
+        subprocess.run(['git', '-C', str(self.root), 'worktree', 'add', '--detach', str(worktree)],
+                       check=True, capture_output=True)
+        self.root = worktree
+        self.check()
+        self.row.update(fixture='.git', evidence='.git')
+        with self.assertRaisesRegex(ValueError, 'no reproducible evidence'):
+            self.check()
+
+    def test_verified_requires_replay_material(self):
+        self.prepare_replay()
         self.check()
         for field, value in [('command', '  '), ('command', True), ('fixture', '../board.trace'),
                              ('fixture', 'absent'), ('evidence', 'absent'), ('evidence', None)]:
