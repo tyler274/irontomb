@@ -76,8 +76,20 @@ fn digest(snapshot: &Snapshot) -> Result<String> {
     ))
 }
 
+struct DirectoryLock(File);
+
+impl Drop for DirectoryLock {
+    fn drop(&mut self) {
+        // A concurrent fork can retain the open file description until exec.
+        // Closing our descriptor alone would leave the next writer locked out.
+        if self.0.unlock().is_err() {
+            eprintln!("Failed to unlock snapshot directory");
+        }
+    }
+}
+
 #[cfg(unix)]
-fn private_dir(path: &Path) -> Result<(PathBuf, File)> {
+fn private_dir(path: &Path) -> Result<(PathBuf, DirectoryLock)> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     if !path.is_absolute() {
         return Err(Failure::Storage);
@@ -105,11 +117,11 @@ fn private_dir(path: &Path) -> Result<(PathBuf, File)> {
     }
     let dir = File::open(&path)?;
     dir.try_lock().map_err(|_| Failure::Storage)?;
-    Ok((path, dir))
+    Ok((path, DirectoryLock(dir)))
 }
 
 #[cfg(not(unix))]
-fn private_dir(_: &Path) -> Result<(PathBuf, File)> {
+fn private_dir(_: &Path) -> Result<(PathBuf, DirectoryLock)> {
     Err(Failure::Storage)
 }
 
@@ -292,7 +304,7 @@ fn capture(
         serde_json::to_writer(&mut tmp, &artifact)?;
         tmp.as_file().sync_all()?;
         tmp.persist(&path).map_err(|_| Failure::Storage)?;
-        dir.sync_all()?;
+        dir.0.sync_all()?;
         state = artifact.snapshot;
     }
     if state.finished_connections != CONNECTIONS.len() {

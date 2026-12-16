@@ -168,6 +168,21 @@ fn reject_partial_pages_repeated_cursors_and_changed_identity() {
 }
 
 #[test]
+fn writer_releases_lock_while_inherited_descriptor_is_open() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("run");
+    let (_, writer) = private_dir(&root).unwrap();
+    // Like fork before exec, try_clone retains the same open file description.
+    let inherited = writer.0.try_clone().unwrap();
+    assert_eq!(private_dir(&root).err(), Some(Failure::Storage));
+    drop(writer);
+    let next = private_dir(&root).unwrap();
+    drop(inherited);
+    assert_eq!(private_dir(&root).err(), Some(Failure::Storage));
+    drop(next);
+}
+
+#[test]
 fn refuse_git_symlinks_concurrent_writers_and_public_directories() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("run");
