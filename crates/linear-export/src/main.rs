@@ -1,0 +1,299 @@
+//! Run `irontomb-linear-export /absolute/private/new-directory` on Unix with
+//! LINEAR_API_KEY in the environment and Python 3 installed. Reuse the path to
+//! resume or verify; use a fresh path for a new observation. The snapshot is
+//! private plaintext, not an encrypted backup. Completion covers only the four
+//! accessible top-level connections, not nested assets or reconciliation.
+#![forbid(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, ExitCode, Stdio};
+use std::time::Duration;
+use uuid::Uuid;
+
+const CONNECTIONS: [(&str, &str); 4] = [
+    ("teams", "id key name archivedAt"),
+    (
+        "projects",
+        "id name description url archivedAt teams { nodes { id } pageInfo { hasNextPage } }",
+    ),
+    (
+        "issues",
+        "id identifier title description url priority createdAt updatedAt archivedAt state { id name type } team { id } project { id } assignee { id } parent { id } cycle { id } labels { nodes { id name } pageInfo { hasNextPage } }",
+    ),
+    (
+        "comments",
+        "id body createdAt updatedAt archivedAt user { id } issue { id }",
+    ),
+];
+
+#[derive(Debug, PartialEq)]
+enum Failure {
+    Storage,
+    Integrity,
+    Incomplete,
+    Access,
+    RetryLater,
+}
+type Result<T> = std::result::Result<T, Failure>;
+impl From<std::io::Error> for Failure {
+    fn from(_: std::io::Error) -> Self {
+        Self::Storage
+    }
+}
+impl From<serde_json::Error> for Failure {
+    fn from(_: serde_json::Error) -> Self {
+        Self::Integrity
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Snapshot {
+    viewer: Option<String>,
+    organization: Option<String>,
+    finished_connections: usize,
+    cursor: Option<String>,
+    seen: BTreeSet<String>,
+    entities: BTreeMap<String, BTreeMap<String, Value>>,
+}
+
+// A single atomic unit prevents a durable cursor from outrunning its rows.
+#[derive(Serialize, Deserialize)]
+struct Artifact {
+    version: u8,
+    sha256: String,
+    snapshot: Snapshot,
+}
+fn digest(snapshot: &Snapshot) -> Result<String> {
+    Ok(format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(snapshot)?)
+    ))
+}
+
+#[cfg(unix)]
+fn private_dir(path: &Path) -> Result<File> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    if !path.is_absolute() || path.file_name().is_none() {
+        return Err(Failure::Storage);
+    }
+    let parent = path.parent().ok_or(Failure::Storage)?.canonicalize()?;
+    if parent
+        .ancestors()
+        .any(|p| !matches!(p.join(".git").try_exists(), Ok(false)))
+    {
+        return Err(Failure::Storage);
+    }
+    if !path.try_exists()? {
+        fs::DirBuilder::new().mode(0o700).create(path)?;
+        File::open(parent)?.sync_all()?;
+    }
+    let metadata = path.symlink_metadata()?;
+    if !metadata.is_dir() || metadata.mode() & 0o077 != 0 || path.join(".git").try_exists()? {
+        return Err(Failure::Storage);
+    }
+    let dir = File::open(path)?;
+    dir.try_lock().map_err(|_| Failure::Storage)?;
+    Ok(dir)
+}
+
+#[cfg(not(unix))]
+fn private_dir(_: &Path) -> Result<File> {
+    Err(Failure::Storage)
+}
+
+fn load(path: &Path) -> Result<Snapshot> {
+    let meta = match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Snapshot::default()),
+        other => other?,
+    };
+    if !meta.is_file() {
+        return Err(Failure::Storage);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.mode() & 0o077 != 0 || meta.nlink() != 1 {
+            return Err(Failure::Storage);
+        }
+    }
+    let artifact: Artifact = serde_json::from_reader(File::open(path)?)?;
+    if artifact.version != 1 || artifact.sha256 != digest(&artifact.snapshot)? {
+        return Err(Failure::Integrity);
+    }
+    Ok(artifact.snapshot)
+}
+
+#[derive(Deserialize)]
+struct Response {
+    status: u16,
+    #[serde(default)]
+    delay: u64,
+    #[serde(default)]
+    body: Value,
+}
+
+fn request(payload: &Value) -> Result<Response> {
+    let mut child = Command::new("python3")
+        .args(["-I", "-S", "-c", include_str!("transport.py")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let sent = child
+        .stdin
+        .take()
+        .ok_or(Failure::Storage)?
+        .write_all(&serde_json::to_vec(payload)?);
+    let output = child.wait_with_output()?;
+    if sent.is_err() || !output.status.success() {
+        return Err(Failure::RetryLater);
+    }
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+fn fetch(
+    payload: &Value,
+    read: &mut impl FnMut(&Value) -> Result<Response>,
+    sleep: &mut impl FnMut(Duration),
+) -> Result<Value> {
+    for attempt in 0..=3 {
+        let delay = match read(payload) {
+            Err(Failure::RetryLater) => 0,
+            Err(e) => return Err(e),
+            Ok(reply) => {
+                let errors = reply.body.get("errors");
+                let limited = errors.and_then(Value::as_array).is_some_and(|list| {
+                    !list.is_empty()
+                        && list
+                            .iter()
+                            .all(|e| e["extensions"]["code"] == "RATELIMITED")
+                });
+                match reply.status {
+                    401 | 403 => return Err(Failure::Access),
+                    429 | 500 | 502 | 503 | 504 => (),
+                    200 | 400 if limited => (),
+                    200 if errors.is_none() => return Ok(reply.body),
+                    _ => return Err(Failure::Incomplete),
+                }
+                reply.delay
+            }
+        };
+        if attempt == 3 || delay > 60 {
+            break;
+        }
+        sleep(Duration::from_secs(delay.max(1 << attempt)));
+    }
+    Err(Failure::RetryLater)
+}
+
+fn uuid(value: &Value) -> Result<String> {
+    let id = value.as_str().ok_or(Failure::Incomplete)?;
+    Ok(Uuid::parse_str(id)
+        .map_err(|_| Failure::Incomplete)?
+        .to_string())
+}
+
+impl Snapshot {
+    fn accept(&mut self, kind: &str, data: &Value) -> Result<()> {
+        let viewer = uuid(&data["viewer"]["id"])?;
+        let org = uuid(&data["viewer"]["organization"]["id"])?;
+        if self.viewer.get_or_insert(viewer.clone()) != &viewer
+            || self.organization.get_or_insert(org.clone()) != &org
+        {
+            return Err(Failure::Access);
+        }
+        let page = &data[kind];
+        let info = &page["pageInfo"];
+        let rows = self.entities.entry(kind.into()).or_default();
+        for node in page["nodes"].as_array().ok_or(Failure::Incomplete)? {
+            for nested in ["teams", "labels"] {
+                if let Some(connection) = node.get(nested)
+                    && connection["pageInfo"]["hasNextPage"] != false
+                {
+                    return Err(Failure::Incomplete);
+                }
+            }
+            rows.insert(uuid(&node["id"])?, node.clone());
+        }
+        if info["hasNextPage"].as_bool().ok_or(Failure::Incomplete)? {
+            let next = info["endCursor"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or(Failure::Incomplete)?;
+            if !self.seen.insert(next.into()) {
+                return Err(Failure::Incomplete);
+            }
+            self.cursor = Some(next.into());
+        } else {
+            self.finished_connections += 1;
+            self.cursor = None;
+            self.seen.clear();
+        }
+        Ok(())
+    }
+}
+
+fn capture(
+    root: &Path,
+    mut read: impl FnMut(&Value) -> Result<Response>,
+    mut sleep: impl FnMut(Duration),
+) -> Result<Snapshot> {
+    let dir = private_dir(root)?;
+    let path = root.join("snapshot.json");
+    let mut state = load(&path)?;
+    while let Some((kind, fields)) = CONNECTIONS.get(state.finished_connections) {
+        let query = format!(
+            "query Snapshot($after: String) {{ viewer {{ id organization {{ id }} }} {kind}(first: 50, after: $after, includeArchived: true) {{ nodes {{ {fields} }} pageInfo {{ hasNextPage endCursor }} }} }}"
+        );
+        let payload = json!({"query":query,"variables":{"after":state.cursor}});
+        let body = fetch(&payload, &mut read, &mut sleep)?;
+        state.accept(kind, &body["data"])?;
+        let artifact = Artifact {
+            version: 1,
+            sha256: digest(&state)?,
+            snapshot: state,
+        };
+        let mut tmp = tempfile::NamedTempFile::new_in(root)?;
+        serde_json::to_writer(&mut tmp, &artifact)?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(&path).map_err(|_| Failure::Storage)?;
+        dir.sync_all()?;
+        state = artifact.snapshot;
+    }
+    if state.finished_connections != CONNECTIONS.len() {
+        return Err(Failure::Integrity);
+    }
+    Ok(state)
+}
+
+fn main() -> ExitCode {
+    let Some(path) = std::env::args_os().nth(1) else {
+        eprintln!("usage: irontomb-linear-export /absolute/private-directory");
+        return ExitCode::FAILURE;
+    };
+    if std::env::var_os("CI").is_some() {
+        return ExitCode::FAILURE;
+    }
+    match capture(Path::new(&path), request, std::thread::sleep) {
+        Ok(state) => {
+            for (kind, _) in CONNECTIONS {
+                println!("{kind}: {}", state.entities[kind].len());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("Snapshot incomplete: {error:?}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+#[path = "../../../tests/linear/export/capture.rs"]
+mod tests;
