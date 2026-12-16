@@ -15,6 +15,14 @@ done
 case $tier in touched|pre-commit|full) ;; *) exit 2 ;; esac
 case $lane in host|wasm|all) ;; *) exit 2 ;; esac
 
+# Pin local artifacts and intermediates before even the scope selector runs Cargo.
+# CI owns its cache paths and incremental policy.
+if [[ -z ${CI:-} ]]; then
+  export CARGO_TARGET_DIR="$PWD/target"
+  export CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
+  export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-1}
+fi
+
 if [[ $tier == full ]]; then
   scope=workspace
 elif [[ -n ${CI_SCOPE:-} ]]; then
@@ -48,9 +56,6 @@ else
   ((${#packages[@]})) || exit 2
 fi
 
-# The default path belongs to this worktree, never a sibling checkout.
-export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/target}
-export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-1}
 if [[ -z ${CI:-} && -z ${RUSTFLAGS:-} && $(uname) == Linux ]] && command -v mold >/dev/null; then
   host=$(rustc -vV | awk '/^host:/ {print $2}')
   flag="CARGO_TARGET_${host^^}_RUSTFLAGS"

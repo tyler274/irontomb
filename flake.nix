@@ -46,6 +46,7 @@
               ++ extras;
               shellHook = ''
                 export CARGO_TARGET_DIR="$PWD/target"
+                export CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
                 export CARGO_INCREMENTAL="''${CARGO_INCREMENTAL:-1}"
               '';
             };

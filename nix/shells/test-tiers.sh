@@ -16,15 +16,33 @@ for lane in host wasm; do
   (
     cd "$fixture/$lane"
     test ! -e target
-    CARGO_TARGET_DIR="$fixture/shared" nix develop .#agent -c bash -ec '
-      test "$CARGO_TARGET_DIR" = "$PWD/target"
+    unset CI
+    shared="$fixture/host/target/shared"
+    export CARGO_TARGET_DIR="$shared" CARGO_BUILD_TARGET_DIR="$shared"
+    export CARGO_BUILD_BUILD_DIR="$shared-build"
+    nix develop .#agent -c bash -es -- "$lane" "$shared" <<'BASH'
+      check_dirs() {
+        command cargo metadata --locked --no-deps --format-version 1 | python3 -c '
+import json, pathlib, sys
+metadata = json.load(sys.stdin)
+expected = str(pathlib.Path.cwd() / "target")
+for key in ("target_directory", "build_directory"):
+    if metadata[key] != expected:
+        sys.exit(f"{key}: expected {expected}, got {metadata[key]}")'
+      }
+      check_dirs
       test "$CARGO_INCREMENTAL" = 1
-      scripts/dev-check.sh --tier full --lane "$1"
-    ' bash "$lane"
+      # Reintroduce the overrides after shell entry, then inspect Cargo inside dev-check.
+      cargo() { check_dirs || return 1; command cargo "$@"; }
+      export -f check_dirs cargo
+      CARGO_TARGET_DIR="$2" CARGO_BUILD_TARGET_DIR="$2" CARGO_BUILD_BUILD_DIR="$2-build" \
+        scripts/dev-check.sh --tier full --lane "$1"
+BASH
     test -d target
   )
 done
-test ! -e "$fixture/shared"
+test ! -e "$fixture/host/target/shared"
+test ! -e "$fixture/host/target/shared-build"
 test -s "$fixture/wasm/target/wasm32-unknown-unknown/debug/irontomb-web.wasm"
 
 # Mutate only disposable tracked files. Require the intended error, not just nonzero.
