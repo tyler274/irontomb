@@ -190,6 +190,108 @@ fn refuse_git_symlinks_concurrent_writers_and_public_directories() {
 }
 
 #[test]
+fn reject_final_symlink_even_with_trailing_separators() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().join("repo");
+    fs::create_dir(&repo).unwrap();
+    let target = repo.join("private");
+    drop(private_dir(&target).unwrap());
+    let link = temp.path().join("link");
+    symlink(&target, &link).unwrap();
+    for in_git in [true, false] {
+        if in_git {
+            fs::create_dir(repo.join(".git")).unwrap();
+        } else {
+            fs::remove_dir(repo.join(".git")).unwrap();
+        }
+        for suffix in ["/", "///", "/./", ""] {
+            let path = format!("{}{suffix}", link.display());
+            let result = capture(Path::new(&path), |q| page(q, json!([]), None), no_wait);
+            assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+            assert_eq!(result.err(), Some(Failure::Storage));
+        }
+    }
+}
+
+#[test]
+fn incomplete_nested_pages_do_not_advance() {
+    for (kind, field) in [("projects", "teams"), ("issues", "labels")] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("run");
+        let file = root.join("snapshot.json");
+        let valid = json!({"id":A, (field):{"nodes":[{"id":B,"name":"test"}],"pageInfo":{"hasNextPage":false}}});
+        let result = capture(
+            &root,
+            |q| {
+                if q["query"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&format!("{kind}(first:"))
+                {
+                    if q["variables"]["after"].is_null() {
+                        return page(q, json!([valid]), Some("saved"));
+                    }
+                    return status(403);
+                }
+                page(q, json!([]), None)
+            },
+            no_wait,
+        );
+        assert_eq!(result.err(), Some(Failure::Access));
+        let before = fs::read(&file).unwrap();
+        for case in 0..8 {
+            let mut bad = valid.clone();
+            match case {
+                0 => bad[field]["nodes"] = Value::Null,
+                1 => bad = json!({"id":B}),
+                2 => bad[field]["nodes"] = json!([null]),
+                3 => bad[field]["nodes"][0]["id"] = json!("invalid"),
+                4 => bad[field]["pageInfo"] = Value::Null,
+                5 => bad[field]["pageInfo"]["hasNextPage"] = json!(true),
+                6 => bad[field]["nodes"] = json!({}),
+                _ if kind == "issues" => bad[field]["nodes"] = json!([{"id":B}]),
+                _ => continue,
+            }
+            let result = capture(
+                &root,
+                |q| {
+                    assert_eq!(q["variables"]["after"], "saved");
+                    page(q, json!([bad]), None)
+                },
+                no_wait,
+            );
+            assert_eq!(result.err(), Some(Failure::Incomplete));
+            assert_eq!(fs::read(&file).unwrap(), before);
+        }
+    }
+}
+
+#[test]
+fn reject_checksummed_incomplete_nested_rows_on_replay() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("run");
+    let file = root.join("snapshot.json");
+    let mut snapshot = capture(&root, |q| page(q, json!([]), None), no_wait).unwrap();
+    snapshot
+        .entities
+        .get_mut("projects")
+        .unwrap()
+        .insert(A.into(), json!({"id":A}));
+    let bytes = serde_json::to_vec(&Artifact {
+        version: 1,
+        sha256: digest(&snapshot).unwrap(),
+        snapshot,
+    })
+    .unwrap();
+    fs::write(&file, &bytes).unwrap();
+    assert_eq!(
+        capture(&root, |_| panic!(), no_wait).err(),
+        Some(Failure::Integrity)
+    );
+    assert_eq!(fs::read(file).unwrap(), bytes);
+}
+
+#[test]
 fn refuse_excessive_delay_and_retry_graphql_throttle() {
     let mut attempts = 0;
     let mut waits = vec![];

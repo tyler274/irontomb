@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 use uuid::Uuid;
@@ -77,12 +77,14 @@ fn digest(snapshot: &Snapshot) -> Result<String> {
 }
 
 #[cfg(unix)]
-fn private_dir(path: &Path) -> Result<File> {
+fn private_dir(path: &Path) -> Result<(PathBuf, File)> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-    if !path.is_absolute() || path.file_name().is_none() {
+    if !path.is_absolute() {
         return Err(Failure::Storage);
     }
     let parent = path.parent().ok_or(Failure::Storage)?.canonicalize()?;
+    // Rebuild the final component: lstat follows a symlink ending in `/`.
+    let path = parent.join(path.file_name().ok_or(Failure::Storage)?);
     if parent
         .ancestors()
         .any(|p| !matches!(p.join(".git").try_exists(), Ok(false)))
@@ -90,20 +92,24 @@ fn private_dir(path: &Path) -> Result<File> {
         return Err(Failure::Storage);
     }
     if !path.try_exists()? {
-        fs::DirBuilder::new().mode(0o700).create(path)?;
+        fs::DirBuilder::new().mode(0o700).create(&path)?;
         File::open(parent)?.sync_all()?;
     }
     let metadata = path.symlink_metadata()?;
-    if !metadata.is_dir() || metadata.mode() & 0o077 != 0 || path.join(".git").try_exists()? {
+    if !metadata.is_dir()
+        || metadata.mode() & 0o077 != 0
+        || path.canonicalize()? != path
+        || path.join(".git").try_exists()?
+    {
         return Err(Failure::Storage);
     }
-    let dir = File::open(path)?;
+    let dir = File::open(&path)?;
     dir.try_lock().map_err(|_| Failure::Storage)?;
-    Ok(dir)
+    Ok((path, dir))
 }
 
 #[cfg(not(unix))]
-fn private_dir(_: &Path) -> Result<File> {
+fn private_dir(_: &Path) -> Result<(PathBuf, File)> {
     Err(Failure::Storage)
 }
 
@@ -125,6 +131,13 @@ fn load(path: &Path) -> Result<Snapshot> {
     let artifact: Artifact = serde_json::from_reader(File::open(path)?)?;
     if artifact.version != 1 || artifact.sha256 != digest(&artifact.snapshot)? {
         return Err(Failure::Integrity);
+    }
+    for (kind, rows) in &artifact.snapshot.entities {
+        for (id, node) in rows {
+            if validate_row(kind, node).as_ref() != Ok(id) {
+                return Err(Failure::Integrity);
+            }
+        }
     }
     Ok(artifact.snapshot)
 }
@@ -199,6 +212,26 @@ fn uuid(value: &Value) -> Result<String> {
         .to_string())
 }
 
+fn validate_row(kind: &str, node: &Value) -> Result<String> {
+    let id = uuid(&node["id"])?;
+    let connection = match kind {
+        "projects" => &node["teams"],
+        "issues" => &node["labels"],
+        "teams" | "comments" => return Ok(id),
+        _ => return Err(Failure::Incomplete),
+    };
+    if connection["pageInfo"]["hasNextPage"] != false {
+        return Err(Failure::Incomplete);
+    }
+    for row in connection["nodes"].as_array().ok_or(Failure::Incomplete)? {
+        uuid(&row["id"])?;
+        if kind == "issues" && !row["name"].is_string() {
+            return Err(Failure::Incomplete);
+        }
+    }
+    Ok(id)
+}
+
 impl Snapshot {
     fn accept(&mut self, kind: &str, data: &Value) -> Result<()> {
         let viewer = uuid(&data["viewer"]["id"])?;
@@ -210,17 +243,12 @@ impl Snapshot {
         }
         let page = &data[kind];
         let info = &page["pageInfo"];
-        let rows = self.entities.entry(kind.into()).or_default();
-        for node in page["nodes"].as_array().ok_or(Failure::Incomplete)? {
-            for nested in ["teams", "labels"] {
-                if let Some(connection) = node.get(nested)
-                    && connection["pageInfo"]["hasNextPage"] != false
-                {
-                    return Err(Failure::Incomplete);
-                }
-            }
-            rows.insert(uuid(&node["id"])?, node.clone());
-        }
+        let rows = page["nodes"]
+            .as_array()
+            .ok_or(Failure::Incomplete)?
+            .iter()
+            .map(|node| Ok((validate_row(kind, node)?, node.clone())))
+            .collect::<Result<Vec<_>>>()?;
         if info["hasNextPage"].as_bool().ok_or(Failure::Incomplete)? {
             let next = info["endCursor"]
                 .as_str()
@@ -235,6 +263,7 @@ impl Snapshot {
             self.cursor = None;
             self.seen.clear();
         }
+        self.entities.entry(kind.into()).or_default().extend(rows);
         Ok(())
     }
 }
@@ -244,7 +273,7 @@ fn capture(
     mut read: impl FnMut(&Value) -> Result<Response>,
     mut sleep: impl FnMut(Duration),
 ) -> Result<Snapshot> {
-    let dir = private_dir(root)?;
+    let (root, dir) = private_dir(root)?;
     let path = root.join("snapshot.json");
     let mut state = load(&path)?;
     while let Some((kind, fields)) = CONNECTIONS.get(state.finished_connections) {
@@ -259,7 +288,7 @@ fn capture(
             sha256: digest(&state)?,
             snapshot: state,
         };
-        let mut tmp = tempfile::NamedTempFile::new_in(root)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(&root)?;
         serde_json::to_writer(&mut tmp, &artifact)?;
         tmp.as_file().sync_all()?;
         tmp.persist(&path).map_err(|_| Failure::Storage)?;

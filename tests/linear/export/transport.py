@@ -1,4 +1,5 @@
 """Exercise the embedded HTTPS adapter without opening a socket."""
+from http.client import HTTPResponse
 import io
 import json
 import os
@@ -16,12 +17,14 @@ def simulate(status, headers, payload=b''):
           patch('sys.stdin', buffer=io.BytesIO(b'{}')),
           patch('sys.stdout', new_callable=io.StringIO) as output):
         conn = https.return_value
-        reply = conn.getresponse.return_value
-        reply.status = status
-        reply.getheader.side_effect = headers.get
-        reply.getheaders.return_value = headers.items()
-        reply.read.return_value = payload
-        runpy.run_path(str(source))
+        head = f'HTTP/1.1 {status} Synthetic\r\n' + ''.join(
+            f'{k}: {v}\r\n' for k, v in headers.items())
+        conn.sock.makefile.return_value = io.BytesIO((head + '\r\n').encode() + payload)
+        reply = HTTPResponse(conn.sock)
+        reply.begin()
+        conn.getresponse.return_value = reply
+        with reply:
+            runpy.run_path(str(source))
         https.assert_called_once_with('api.linear.app', timeout=30)
         conn.request.assert_called_once_with('POST', '/graphql', b'{}', {
             'Authorization': 'synthetic-only', 'Content-Type': 'application/json'})
@@ -35,3 +38,12 @@ assert simulate(429, {'X-RateLimit-Requests-Remaining': '0',
 assert simulate(302, {'Location': 'https://invalid.example/'}) == {'status': 302}
 assert simulate(403, {}, b'synthetic-only') == {'status': 403}
 assert simulate(400, {}, b'{"errors":[]}')['body'] == {'errors': []}
+body = b'{"data":{}}'
+assert simulate(200, {'Content-Length': '11'}, body)['body'] == {'data': {}}
+assert simulate(200, {}, b' ' * (16 * 1024 * 1024) + body) == {'status': 413}
+try:
+    simulate(200, {'Content-Length': '700'}, body)
+except SystemExit as exc:
+    assert exc.code == 1
+else:
+    raise AssertionError('accepted truncated HTTP response')
