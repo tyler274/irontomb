@@ -838,6 +838,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "irontomb-linear-export"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "irontomb-mcp"
 version = "0.1.0"
 dependencies = [
