@@ -23,14 +23,22 @@ def percentile(samples: list[float], pct: float) -> float:
     return ordered[low] * (1 - weight) + ordered[high] * weight
 
 
+REQUIRED_SAMPLES = 3
+
+
 def summarize(samples: list[float], hits: int, misses: int, first_failure: str | None, target: float) -> dict:
+    gap = first_failure
     if not samples:
+        gap = gap or 'empty suite'
+    elif len(samples) < REQUIRED_SAMPLES:
+        gap = gap or 'missing samples'
+    if gap:
         return {
-            'samples': 0,
-            'p50': None,
-            'p95': None,
+            'samples': len(samples),
+            'p50': None if not samples else round(percentile(samples, 0.50), 3),
+            'p95': None if not samples else round(percentile(samples, 0.95), 3),
             'hit_rate': None,
-            'first_failure': first_failure or 'empty suite',
+            'first_failure': gap,
             'target_s': target,
             'median_vs_target': 'gap',
         }
@@ -42,7 +50,7 @@ def summarize(samples: list[float], hits: int, misses: int, first_failure: str |
         'p50': round(p50, 3),
         'p95': round(p95, 3),
         'hit_rate': None if total == 0 else round(hits / total, 3),
-        'first_failure': first_failure,
+        'first_failure': None,
         'target_s': target,
         'median_vs_target': 'within' if p50 <= target else 'over',
     }

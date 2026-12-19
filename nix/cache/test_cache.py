@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 
 from keys import JOBS, REQUIRED, key, restore_keys
+from measure import summarize
 from policy import decide
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -63,6 +64,22 @@ class CachePolicy(unittest.TestCase):
         crates = [path for path in (ROOT / 'nix/cache/vendor').iterdir() if path.is_dir()]
         self.assertGreater(len(crates), 0)
         self.assertTrue((ROOT / 'nix/cache/vendor/serde-1.0.230/.cargo-checksum.json').is_file())
+
+    def test_missing_samples_skips_and_timeouts_are_gaps(self):
+        empty = summarize([], 0, 0, None, 30)
+        self.assertEqual(empty['samples'], 0)
+        self.assertEqual(empty['median_vs_target'], 'gap')
+        self.assertEqual(empty['first_failure'], 'empty suite')
+        short = summarize([1.2, 1.3], 1, 0, None, 30)
+        self.assertEqual(short['median_vs_target'], 'gap')
+        self.assertEqual(short['first_failure'], 'missing samples')
+        skipped = summarize([1.2, 1.3, 1.4], 1, 0, 'skip', 30)
+        self.assertEqual(skipped['median_vs_target'], 'gap')
+        self.assertEqual(skipped['first_failure'], 'skip')
+        timed = summarize([1.2, 1.3, 1.4], 0, 1, 'timeout', 30)
+        self.assertEqual(timed['median_vs_target'], 'gap')
+        self.assertEqual(timed['first_failure'], 'timeout')
+        self.assertEqual(timed['samples'], 3)
 
     def test_images_are_digest_pinned(self):
         pins = json.loads((ROOT / 'ci/images/pins.json').read_text())

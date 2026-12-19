@@ -22,8 +22,11 @@ need() {
 need python3
 need cargo
 need git
+need timeout
+need bash
 
 work=${IRONTOMB_BENCH_DIR:-$PWD/target/bench-ci}
+export work
 cache=$work/cache
 report=$work/$mode.json
 if [[ $mode == cold ]]; then
@@ -36,7 +39,13 @@ elif [[ ! -d $cache ]]; then
 fi
 
 python3 nix/cache/keys.py --job host >/dev/null
-PYTHONPATH=nix/cache python3 -B -m unittest test_cache
+PYTHONPATH=nix/cache python3 -B - <<'PY'
+import unittest
+suite = unittest.defaultTestLoader.loadTestsFromName('test_cache')
+result = unittest.TextTestRunner(verbosity=1).run(suite)
+if result.testsRun == 0 or result.skipped or not result.wasSuccessful():
+    raise SystemExit('gap: cache tests skipped, empty, or failed')
+PY
 
 # Fixture: empty cache, repeated Rust edit, docs-only PR, untrusted fork.
 python3 - <<'PY'
@@ -75,11 +84,25 @@ fi
 CARGO_NET_OFFLINE=true cargo metadata --locked --offline --format-version 1 --no-deps \
   --config nix/cache/config.toml >/dev/null
 
+# A hung sample is a gap. 600s is above the 180s warm Rust PR comparison point.
+sample_timeout=${IRONTOMB_BENCH_TIMEOUT:-600}
+export work sample_timeout
+
 time_cmd() {
-  local start end log
+  local start end log status=0
   log=$(mktemp "$work/sample.XXXXXX")
   start=$(python3 -c 'import time; print(time.perf_counter())')
-  if ! "$@" >"$log" 2>&1; then
+  # timeout cannot exec a shell function. Export the function and work dir so
+  # the child measures this bench tree and still fails closed.
+  export -f "$1"
+  timeout --kill-after=10 "$sample_timeout" bash -c "set -euo pipefail; $1" >"$log" 2>&1 || status=$?
+  if [[ $status -eq 124 || $status -eq 137 ]]; then
+    echo "gap: timeout $1" >&2
+    cat "$log" >&2
+    rm -f "$log"
+    return 1
+  fi
+  if [[ $status -ne 0 ]]; then
     echo "fail:$1" >&2
     cat "$log" >&2
     rm -f "$log"
@@ -129,7 +152,13 @@ run_local() {
 run_docs() {
   python3 scripts/ci_scope.py --full >/dev/null
   python3 scripts/check_public.py
-  python3 -B -m unittest discover -s scripts -p 'test_ci_scope.py'
+  python3 -B - <<'PY'
+import unittest
+suite = unittest.defaultTestLoader.discover('scripts', pattern='test_ci_scope.py')
+result = unittest.TextTestRunner(verbosity=1).run(suite)
+if result.testsRun == 0 or result.skipped or not result.wasSuccessful():
+    raise SystemExit('gap: docs tests skipped, empty, or failed')
+PY
 }
 
 # Repeated Rust edit: touch a source file, rebuild the nonempty integration
@@ -139,12 +168,23 @@ run_rust_edit() {
   local backup=$work/board.rs.bak
   local log=$work/rust-edit.log
   cp "$source" "$backup"
+  trap "if [[ -f '$backup' ]]; then mv -f '$backup' '$source'; fi" EXIT
+  trap 'exit 143' TERM INT
   printf '\n// bench-ci synthetic edit\n' >> "$source"
   local status=0
   CARGO_TARGET_DIR="$work/rust" CARGO_BUILD_BUILD_DIR="$work/rust" CARGO_NET_OFFLINE=true \
+    timeout --kill-after=10 "$sample_timeout" \
     cargo test --locked --offline --config nix/cache/config.toml -p irontomb-core --test board \
     >"$log" 2>&1 || status=$?
-  mv "$backup" "$source"
+  if [[ -f $backup ]]; then
+    mv -f "$backup" "$source"
+  fi
+  trap - EXIT TERM INT
+  if [[ $status -eq 124 || $status -eq 137 ]]; then
+    echo 'gap: timeout rust edit' >&2
+    cat "$log" >&2
+    return 1
+  fi
   if [[ $status -ne 0 ]]; then
     cat "$log" >&2
     return "$status"
@@ -191,8 +231,8 @@ for i in 1 2 3; do
   fi
 done
 
-if ((${#samples_local[@]} == 0 || ${#samples_docs[@]} == 0 || ${#samples_rust[@]} == 0)); then
-  echo 'gap: empty suite' >&2
+if ((${#samples_local[@]} < 3 || ${#samples_docs[@]} < 3 || ${#samples_rust[@]} < 3)); then
+  echo 'gap: missing samples' >&2
   exit 1
 fi
 
