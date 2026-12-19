@@ -57,6 +57,7 @@ version = "0.1.0"
 dependencies = [
  "irontomb-core",
  "libfuzzer-sys",
+ "serde_json",
 ]
 
 [[package]]
