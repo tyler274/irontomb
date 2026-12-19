@@ -1,0 +1,11 @@
+{
+  "name": "docs-only-pr",
+  "event_name": "pull_request",
+  "ref": "refs/pull/2/merge",
+  "repository": "tyler274/irontomb",
+  "paths": ["README.md"],
+  "pull_request": {
+    "head": {"repo": {"full_name": "tyler274/irontomb"}},
+    "base": {"repo": {"full_name": "tyler274/irontomb"}}
+  }
+}

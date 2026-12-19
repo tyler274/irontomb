@@ -1,0 +1,6 @@
+{
+  "name": "trusted-main",
+  "event_name": "push",
+  "ref": "refs/heads/main",
+  "repository": "tyler274/irontomb"
+}
