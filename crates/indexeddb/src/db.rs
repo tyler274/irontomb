@@ -209,16 +209,20 @@ async fn open_at(version: u32) -> Result<IdbDatabase, StoreError> {
     request.set_onupgradeneeded(Some(upgrade.as_ref().unchecked_ref()));
     let opened = await_request(request.clone().unchecked_into()).await;
     upgrade.forget();
-    if failed.get() {
-        return Err(StoreError::Upgrade);
-    }
-    match opened {
+    let database = match opened {
         Ok(value) => value
             .dyn_into::<IdbDatabase>()
             .map_err(|_| StoreError::IndexedDb("open did not return a database".into())),
-        Err(_) if upgrade_fail() => Err(StoreError::Upgrade),
+        Err(_) if upgrade_fail() || failed.get() => Err(StoreError::Upgrade),
         Err(error) => Err(error),
+    };
+    if failed.get() {
+        if let Ok(db) = &database {
+            db.close();
+        }
+        return Err(StoreError::Upgrade);
     }
+    database
 }
 
 pub async fn open() -> Result<IdbDatabase, StoreError> {
@@ -320,13 +324,24 @@ async fn read_record(db: &IdbDatabase, workspace: Id) -> Result<WorkspaceRecord,
     let tx = db
         .transaction_with_str_and_mode(WORKSPACES, IdbTransactionMode::Readonly)
         .map_err(js_error)?;
-    let json = get_text(
-        &object_store(&tx, WORKSPACES)?,
-        &workspace.get().to_string(),
-    )
-    .await?;
+    let json = match object_store(&tx, WORKSPACES) {
+        Ok(store) => get_text(&store, &workspace.get().to_string()).await,
+        Err(error) => Err(error),
+    };
+    let json = match json {
+        Ok(json) => json,
+        Err(error) => {
+            abort_transaction(&tx).await;
+            return Err(error);
+        }
+    };
     transaction_done(&tx).await?;
     decode(&json.ok_or(StoreError::Missing)?)
+}
+
+async fn abort_transaction(tx: &IdbTransaction) {
+    let _ = tx.abort();
+    let _ = transaction_done(tx).await;
 }
 
 async fn persist(
@@ -342,94 +357,107 @@ async fn persist(
     let tx = db
         .transaction_with_str_sequence_and_mode(&names, IdbTransactionMode::Readwrite)
         .map_err(js_error)?;
-    let workspaces = object_store(&tx, WORKSPACES)?;
+    let written = persist_in(&tx, record, expected).await;
+    if written.is_err() {
+        abort_transaction(&tx).await;
+        return written;
+    }
+    transaction_done(&tx).await
+}
+
+async fn persist_in(
+    tx: &IdbTransaction,
+    record: &WorkspaceRecord,
+    expected: Option<u64>,
+) -> Result<(), StoreError> {
+    let workspaces = object_store(tx, WORKSPACES)?;
     let key = record.workspace.get().to_string();
     if let Some(expected) = expected {
         match get_text(&workspaces, &key).await? {
             Some(current) => {
                 let current = decode(&current)?;
                 if current.revision != expected {
-                    let _ = tx.abort();
                     return Err(StoreError::Stale {
                         current: current.revision,
                     });
                 }
             }
-            None if expected != 0 => {
-                let _ = tx.abort();
-                return Err(StoreError::Missing);
-            }
+            None if expected != 0 => return Err(StoreError::Missing),
             None => {}
         }
     }
     let encoded = encode(record)?;
-    if let Err(error) = put_text(&workspaces, &key, &encoded).await {
-        let _ = tx.abort();
-        let _ = transaction_done(&tx).await;
-        return Err(error);
-    }
-    if let Err(error) = write_projection(&tx, record).await {
-        let _ = tx.abort();
-        let _ = transaction_done(&tx).await;
-        return Err(error);
-    }
-    if let Err(error) = put_text(
-        &object_store(&tx, META)?,
+    put_text(&workspaces, &key, &encoded).await?;
+    write_projection(tx, record).await?;
+    put_text(
+        &object_store(tx, META)?,
         SCHEMA_KEY,
         &SCHEMA_VERSION.to_string(),
     )
     .await
-    {
-        let _ = tx.abort();
-        let _ = transaction_done(&tx).await;
-        return Err(error);
-    }
-    transaction_done(&tx).await
+}
+
+fn finish<T>(db: &IdbDatabase, result: Result<T, StoreError>) -> Result<T, StoreError> {
+    db.close();
+    result
 }
 
 pub async fn load(workspace: Id) -> Result<(WorkspaceRecord, Vec<ItemSnapshot>), StoreError> {
     let db = open().await?;
-    let record = read_record(&db, workspace).await?;
-    db.close();
-    let live = replay(&record)?;
-    let mut items = Vec::new();
-    for project in project_ids(&record) {
-        items.extend(ordered_items(&live, workspace, record.owner, project)?);
-    }
-    Ok((record, items))
+    let loaded = read_record(&db, workspace).await;
+    finish(&db, loaded).and_then(|record| {
+        let live = replay(&record)?;
+        let mut items = Vec::new();
+        for project in project_ids(&record) {
+            items.extend(ordered_items(&live, workspace, record.owner, project)?);
+        }
+        Ok((record, items))
+    })
 }
 
 pub async fn create(workspace: Id, owner: Id) -> Result<WorkspaceRecord, StoreError> {
     let db = open().await?;
-    if read_record(&db, workspace).await.is_ok() {
-        db.close();
-        return Err(StoreError::Corrupt);
+    let created = async {
+        if read_record(&db, workspace).await.is_ok() {
+            return Err(StoreError::Corrupt);
+        }
+        let record = empty_record(workspace, owner);
+        persist(&db, &record, None).await?;
+        Ok(record)
     }
-    let record = empty_record(workspace, owner);
-    persist(&db, &record, None).await?;
-    db.close();
-    Ok(record)
+    .await;
+    finish(&db, created)
 }
 
 pub async fn seed_legacy_without_upgrade(json: &str) -> Result<(), StoreError> {
     let previous = open_at(PREVIOUS_SCHEMA).await?;
-    let tx = previous
-        .transaction_with_str_and_mode(WORKSPACES, IdbTransactionMode::Readwrite)
-        .map_err(js_error)?;
-    // Legacy snapshots are stored as JSON text so a failed v2 upgrade cannot rewrite them.
-    if quota_fail() {
-        previous.close();
-        return Err(StoreError::Quota);
+    let seeded = async {
+        let tx = previous
+            .transaction_with_str_and_mode(WORKSPACES, IdbTransactionMode::Readwrite)
+            .map_err(js_error)?;
+        // Legacy snapshots are stored as JSON text so a failed v2 upgrade cannot rewrite them.
+        if quota_fail() {
+            abort_transaction(&tx).await;
+            return Err(StoreError::Quota);
+        }
+        let written = async {
+            await_request(
+                object_store(&tx, WORKSPACES)?
+                    .put_with_key(&JsValue::from_str(json), &JsValue::from_str(LEGACY_KEY))
+                    .map_err(js_error)?,
+            )
+            .await?;
+            Ok(())
+        }
+        .await;
+        if written.is_err() {
+            abort_transaction(&tx).await;
+            return written;
+        }
+        transaction_done(&tx).await
     }
-    await_request(
-        object_store(&tx, WORKSPACES)?
-            .put_with_key(&JsValue::from_str(json), &JsValue::from_str(LEGACY_KEY))
-            .map_err(js_error)?,
-    )
-    .await?;
-    transaction_done(&tx).await?;
-    previous.close();
-    Ok(())
+    .await;
+    finish(&previous, seeded)
 }
 
 pub async fn read_legacy() -> Result<Option<String>, StoreError> {
@@ -437,22 +465,28 @@ pub async fn read_legacy() -> Result<Option<String>, StoreError> {
         Ok(db) => db,
         Err(_) => open().await?,
     };
-    let tx = db
-        .transaction_with_str_and_mode(WORKSPACES, IdbTransactionMode::Readonly)
-        .map_err(js_error)?;
-    let json = get_text(&object_store(&tx, WORKSPACES)?, LEGACY_KEY).await?;
-    transaction_done(&tx).await?;
-    db.close();
-    Ok(json)
+    let read = async {
+        let tx = db
+            .transaction_with_str_and_mode(WORKSPACES, IdbTransactionMode::Readonly)
+            .map_err(js_error)?;
+        let json = get_text(&object_store(&tx, WORKSPACES)?, LEGACY_KEY).await;
+        if json.is_err() {
+            abort_transaction(&tx).await;
+            return json;
+        }
+        transaction_done(&tx).await?;
+        json
+    }
+    .await;
+    finish(&db, read)
 }
 
 pub async fn migrate_legacy() -> Result<WorkspaceRecord, StoreError> {
     let json = read_legacy().await?.ok_or(StoreError::Missing)?;
     let record = migrate_v1(&json)?;
     let db = open().await?;
-    persist(&db, &record, None).await?;
-    db.close();
-    Ok(record)
+    let migrated = persist(&db, &record, None).await.map(|()| record);
+    finish(&db, migrated)
 }
 
 pub async fn seed_previous_schema(json: &str) -> Result<WorkspaceRecord, StoreError> {
@@ -466,34 +500,36 @@ pub async fn commit(
     expected_revision: u64,
 ) -> Result<WorkspaceRecord, StoreError> {
     let db = open().await?;
-    let mut record = read_record(&db, command.workspace).await?;
-    if record.revision != expected_revision || command.expected_revision != expected_revision {
-        db.close();
-        return Err(StoreError::Stale {
-            current: record.revision,
-        });
+    let committed = async {
+        let mut record = read_record(&db, command.workspace).await?;
+        if record.revision != expected_revision || command.expected_revision != expected_revision {
+            return Err(StoreError::Stale {
+                current: record.revision,
+            });
+        }
+        let mut live = replay(&record)?;
+        let revision = live.apply(actor, command.clone())?;
+        record.log.push(LogEntry { actor, command });
+        record.revision = revision;
+        record.schema = SCHEMA_VERSION;
+        persist(&db, &record, Some(expected_revision)).await?;
+        Ok(record)
     }
-    let mut live = replay(&record)?;
-    let revision = live.apply(actor, command.clone())?;
-    record.log.push(LogEntry { actor, command });
-    record.revision = revision;
-    record.schema = SCHEMA_VERSION;
-    persist(&db, &record, Some(expected_revision)).await?;
-    db.close();
-    Ok(record)
+    .await;
+    finish(&db, committed)
 }
 
 pub async fn items(workspace: Id, actor: Id, project: Id) -> Result<Vec<ItemSnapshot>, StoreError> {
     let db = open().await?;
-    let record = read_record(&db, workspace).await?;
-    db.close();
-    let live = replay(&record)?;
-    ordered_items(&live, workspace, actor, project)
+    let loaded = read_record(&db, workspace).await;
+    finish(&db, loaded).and_then(|record| {
+        let live = replay(&record)?;
+        ordered_items(&live, workspace, actor, project)
+    })
 }
 
 pub async fn current_schema() -> Result<u32, StoreError> {
     let db = open().await?;
     let version = db.version() as u32;
-    db.close();
-    Ok(version)
+    finish(&db, Ok(version))
 }
