@@ -1,0 +1,10 @@
+{
+  "name": "empty-cache",
+  "event_name": "pull_request",
+  "ref": "refs/pull/1/merge",
+  "repository": "tyler274/irontomb",
+  "pull_request": {
+    "head": {"repo": {"full_name": "tyler274/irontomb"}},
+    "base": {"repo": {"full_name": "tyler274/irontomb"}}
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "untrusted-fork",
+  "event_name": "pull_request",
+  "ref": "refs/pull/3/merge",
+  "repository": "tyler274/irontomb",
+  "pull_request": {
+    "head": {"repo": {"full_name": "example/irontomb"}},
+    "base": {"repo": {"full_name": "tyler274/irontomb"}}
+  }
+}

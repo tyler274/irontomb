@@ -1,0 +1,131 @@
+name: Cache
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      restore: ${{ steps.decide.outputs.restore }}
+      publish: ${{ steps.decide.outputs.publish }}
+      fork: ${{ steps.decide.outputs.fork }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: decide
+        run: python3 nix/cache/policy.py --github-output "$GITHUB_OUTPUT"
+      - name: Untrusted forks must not publish
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          decide = json.loads(subprocess.check_output([sys.executable, 'nix/cache/policy.py']))
+          if decide['fork'] and decide['publish']:
+              raise SystemExit('fork published a cache')
+          if os.environ.get('GITHUB_REF') != 'refs/heads/main' and decide['publish']:
+              raise SystemExit('non-main published a cache')
+          print(decide)
+          PY
+
+  host:
+    needs: policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: keys
+        run: python3 nix/cache/keys.py --job host --github-output "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: restore
+        if: needs.policy.outputs.restore == 'true'
+        with:
+          path: |
+            target
+            nix/cache/vendor
+          key: ${{ steps.keys.outputs.key }}
+          restore-keys: ${{ steps.keys.outputs.restore-keys }}
+      - name: Cold fallback uses vendored crates
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          lock = hashlib.sha256(Path('Cargo.lock').read_bytes()).hexdigest()
+          recorded = Path('nix/cache/Cargo.lock.sha256').read_text().split()[0]
+          if lock != recorded:
+              raise SystemExit('vendored lock digest mismatch')
+          if not any(Path('nix/cache/vendor').iterdir()):
+              raise SystemExit('empty vendor tree')
+          PY
+          cargo metadata --locked --offline --format-version 1 --no-deps --config nix/cache/config.toml >/dev/null
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: needs.policy.outputs.publish == 'true' && steps.restore.outputs.cache-hit != 'true'
+        with:
+          path: |
+            target
+            nix/cache/vendor
+          key: ${{ steps.keys.outputs.key }}
+
+  wasm:
+    needs: policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: keys
+        run: python3 nix/cache/keys.py --job wasm --github-output "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: restore
+        if: needs.policy.outputs.restore == 'true'
+        with:
+          path: |
+            target
+            nix/cache/vendor
+          key: ${{ steps.keys.outputs.key }}
+          restore-keys: ${{ steps.keys.outputs.restore-keys }}
+      - run: cargo metadata --locked --offline --format-version 1 --no-deps --config nix/cache/config.toml >/dev/null
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: needs.policy.outputs.publish == 'true' && steps.restore.outputs.cache-hit != 'true'
+        with:
+          path: |
+            target
+            nix/cache/vendor
+          key: ${{ steps.keys.outputs.key }}
+
+  docs:
+    needs: policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: keys
+        run: python3 nix/cache/keys.py --job bench-docs --github-output "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: restore
+        if: needs.policy.outputs.restore == 'true'
+        with:
+          path: nix/cache/vendor
+          key: ${{ steps.keys.outputs.key }}
+          restore-keys: ${{ steps.keys.outputs.restore-keys }}
+      - run: python3 scripts/check_public.py
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: needs.policy.outputs.publish == 'true' && steps.restore.outputs.cache-hit != 'true'
+        with:
+          path: nix/cache/vendor
+          key: ${{ steps.keys.outputs.key }}
