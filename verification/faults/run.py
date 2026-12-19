@@ -47,7 +47,14 @@ def cargo_env() -> dict[str, str]:
     }
 
 
-def run(command: list[str], *, timeout: int, env: dict | None = None, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+def run(
+    command: list[str],
+    *,
+    timeout: int,
+    env: dict | None = None,
+    stdin: str | None = None,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
     merged = os.environ.copy()
     merged.update(cargo_env())
     if env:
@@ -55,7 +62,7 @@ def run(command: list[str], *, timeout: int, env: dict | None = None, stdin: str
     try:
         return subprocess.run(
             command,
-            cwd=ROOT,
+            cwd=cwd or ROOT,
             env=merged,
             input=stdin,
             text=True,
@@ -167,24 +174,98 @@ def run_properties(binary: Path, seed: int, cases: int, timeout: int) -> dict:
     return {"seed": seed, "cases": cases, "stdout": result.stdout.strip()}
 
 
-def run_replica(binary: Path, seed: int, timeout: int, corrupt: bool) -> dict:
+def run_replica(binary: Path, seed: int, timeout: int, corrupt: bool, minimal: bool = False) -> dict:
     command = [str(binary), str(seed)]
     if corrupt:
         command.append("--corrupt")
+    if minimal:
+        command.append("--minimal")
     result = run(command, timeout=timeout)
     if result.returncode != 0:
         raise CampaignError(result.stderr.strip() or result.stdout.strip() or "replica diverged")
     return {"seed": seed, "stdout": result.stdout.strip()}
 
 
-def drive_adapter(binary: Path, db: Path, commands: list[str], timeout: int, corrupt: bool) -> list[str]:
+def drive_adapter(
+    binary: Path,
+    db: Path,
+    commands: list[str],
+    timeout: int,
+    corrupt: bool,
+    *,
+    env: dict | None = None,
+    cwd: Path | None = None,
+) -> list[str]:
     command = [str(binary), str(db)]
     if corrupt:
         command.append("--corrupt")
-    result = run(command, timeout=timeout, stdin="\n".join(commands) + "\n")
+    result = run(command, timeout=timeout, stdin="\n".join(commands) + "\n", env=env, cwd=cwd)
     if result.returncode != 0:
         raise CampaignError(result.stderr.strip() or "adapter failed")
     return [line for line in result.stdout.splitlines() if line]
+
+
+def refuse_adapter(
+    binary: Path,
+    db: Path | str,
+    timeout: int,
+    *,
+    env: dict | None = None,
+    cwd: Path | None = None,
+) -> None:
+    result = run([str(binary), str(db)], timeout=timeout, stdin="", env=env, cwd=cwd)
+    detail = (result.stderr or result.stdout).strip()
+    if result.returncode == 0:
+        raise CampaignError(f"adapter opened live alias {db}")
+    if "refusing to open a live workspace" not in detail:
+        raise CampaignError(f"adapter did not refuse live alias {db}: {detail or result.returncode}")
+
+
+def alias_regression(binary: Path, timeout: int) -> dict:
+    # Synthetic temp files only. Never point IRONTOMB_DB at a real user workspace.
+    with tempfile.TemporaryDirectory(prefix="irontomb-campaign-alias-") as tmp:
+        work = Path(tmp)
+        live_dir = work / "live"
+        other = work / "other"
+        default_dir = work / "xdg" / "irontomb"
+        live_dir.mkdir()
+        other.mkdir()
+        default_dir.mkdir(parents=True)
+        seed_db = work / "seed.sqlite3"
+        drive_adapter(binary, seed_db, ["load"], timeout, False)
+        live = live_dir / "board.sqlite3"
+        live.write_bytes(seed_db.read_bytes())
+        default_live = default_dir / "board.sqlite3"
+        default_live.write_bytes(seed_db.read_bytes())
+        link = other / "live-link.sqlite3"
+        default_alias = other / "default-alias.sqlite3"
+        link.symlink_to(live)
+        default_alias.symlink_to(default_live)
+        live_env = {"IRONTOMB_DB": str(live)}
+        refuse_adapter(binary, "live/board.sqlite3", timeout, env=live_env, cwd=work)
+        refuse_adapter(
+            binary,
+            live,
+            timeout,
+            env={"IRONTOMB_DB": "live/board.sqlite3"},
+            cwd=work,
+        )
+        refuse_adapter(binary, other / ".." / "live" / "board.sqlite3", timeout, env=live_env)
+        refuse_adapter(binary, link, timeout, env=live_env)
+        refuse_adapter(binary, default_alias, timeout, env={"IRONTOMB_DB": str(work / "unused.sqlite3")})
+        refuse_adapter(binary, live, timeout, env=live_env)
+        refuse_adapter(binary, default_live, timeout, env={"IRONTOMB_DB": str(work / "unused.sqlite3")})
+        opened = drive_adapter(
+            binary,
+            other / "ok.sqlite3",
+            ["load"],
+            timeout,
+            False,
+            env=live_env,
+        )
+        if not opened:
+            raise CampaignError("disposable database did not open")
+        return {"refused": 7, "disposable": True}
 
 
 def malformed_import_fixture(binary: Path, work: Path, timeout: int) -> dict:
@@ -274,9 +355,37 @@ def mcp_fixture(timeout: int) -> dict:
         return {"codes": codes}
 
 
-def minimize(seed: int, detail: str) -> dict:
-    # Keep the original seed; shrink only the reported command window.
-    return {"seed": seed, "detail": detail, "minimized": True}
+def command_window(corrupt: bool, minimal: bool) -> list[str]:
+    if minimal and corrupt:
+        return ["create-first"]
+    if minimal:
+        return ["create-first", "create-second"]
+    if corrupt:
+        return ["reordered", "create-first", "duplicate-first"]
+    return ["reordered", "create-first", "duplicate-first", "create-second", "duplicate-second"]
+
+
+def minimize(binary: Path, seed: int, detail: str, timeout: int, corrupt: bool) -> dict:
+    original = command_window(corrupt, False)
+    reduced = command_window(corrupt, True)
+    report = {
+        "seed": seed,
+        "detail": detail,
+        "commands": original,
+        "minimized": False,
+    }
+    if len(reduced) >= len(original):
+        return report
+    try:
+        run_replica(binary, seed, timeout, corrupt, minimal=True)
+    except CampaignError as error:
+        if "diverged" not in str(error):
+            return report
+        report["detail"] = str(error)
+        report["commands"] = reduced
+        report["minimized"] = True
+        return report
+    return report
 
 
 def campaign(profile: str, seed: int, corrupt: bool, corpus: Path | None) -> dict:
@@ -318,6 +427,7 @@ def campaign(profile: str, seed: int, corrupt: bool, corpus: Path | None) -> dic
         report["fixtures"]["duplicate_deliveries"] = duplicate_and_reorder_fixture(
             binaries["adapter"], work, config["timeout"]
         )
+        report["fixtures"]["live_alias"] = alias_regression(binaries["adapter"], config["timeout"])
     report["fixtures"]["malformed_mcp"] = mcp_fixture(config["timeout"])
     for target in TARGETS:
         report["fuzz"].append(run_fuzz(target, config["fuzz_runs"], config["timeout"], corpus))
@@ -336,6 +446,7 @@ def self_test() -> None:
     run_replica(binaries["replica"], 42, 60, False)
     with tempfile.TemporaryDirectory(prefix="irontomb-campaign-self-") as tmp:
         disk_full_fixture(binaries["adapter"], Path(tmp), 60, False)
+    alias_regression(binaries["adapter"], 60)
     # Deliberately corrupt adapter must fail.
     try:
         run_replica(binaries["replica"], 42, 60, True)
@@ -391,9 +502,13 @@ def main(argv: list[str] | None = None) -> int:
         print(str(error), file=sys.stderr)
         if "diverged" in str(error):
             ARTIFACTS.mkdir(parents=True, exist_ok=True)
-            (ARTIFACTS / "divergence.json").write_text(
-                json.dumps(minimize(args.seed, str(error)), indent=2) + "\n"
+            replica = HOST_TARGET / "debug" / "replica"
+            minimized = (
+                minimize(replica, args.seed, str(error), 60, args.corrupt_adapter)
+                if replica.is_file()
+                else {"seed": args.seed, "detail": str(error), "minimized": False}
             )
+            (ARTIFACTS / "divergence.json").write_text(json.dumps(minimized, indent=2) + "\n")
         return 1
 
 

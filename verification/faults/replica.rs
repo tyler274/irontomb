@@ -69,27 +69,33 @@ fn fault_free(seed: u64) -> Result<Workspace, String> {
     Ok(ws)
 }
 
-fn recovered(seed: u64, corrupt: bool) -> Result<Workspace, String> {
+fn recovered(seed: u64, corrupt: bool, minimal: bool) -> Result<Workspace, String> {
     let (alpha, beta) = seed_titles(seed);
     let first = create_item(2, 1, 40, &alpha);
     let second = create_item(3, 2, 50, &beta);
     // Partitioned replica starts from the shared prefix only.
     let mut replica = setup();
-    // Reordered delivery: the later create arrives first and must stay stale.
-    match replica.apply(id(1), second.clone()) {
-        Err(Error::Stale { current: 1 }) => {}
-        other => return Err(format!("reordered write was not rejected: {other:?}")),
+    if !minimal {
+        // Reordered delivery: the later create arrives first and must stay stale.
+        match replica.apply(id(1), second.clone()) {
+            Err(Error::Stale { current: 1 }) => {}
+            other => return Err(format!("reordered write was not rejected: {other:?}")),
+        }
     }
     replica
         .apply(id(1), first.clone())
         .map_err(|e| format!("{e:?}"))?;
-    // Duplicate delivery of the first create after reconnect.
-    replica.apply(id(1), first).map_err(|e| format!("{e:?}"))?;
+    if !minimal {
+        // Duplicate delivery of the first create after reconnect.
+        replica.apply(id(1), first).map_err(|e| format!("{e:?}"))?;
+    }
     if !corrupt {
         replica
             .apply(id(1), second.clone())
             .map_err(|e| format!("{e:?}"))?;
-        replica.apply(id(1), second).map_err(|e| format!("{e:?}"))?;
+        if !minimal {
+            replica.apply(id(1), second).map_err(|e| format!("{e:?}"))?;
+        }
     }
     Ok(replica)
 }
@@ -100,13 +106,22 @@ fn main() {
         .next()
         .and_then(|value| value.parse().ok())
         .filter(|n| *n > 0)
-        .expect("usage: replica SEED [--corrupt]");
-    let corrupt = args.next().as_deref() == Some("--corrupt");
+        .expect("usage: replica SEED [--corrupt] [--minimal]");
+    let flags: Vec<String> = args.collect();
+    let corrupt = flags.iter().any(|flag| flag == "--corrupt");
+    let minimal = flags.iter().any(|flag| flag == "--minimal");
+    if flags
+        .iter()
+        .any(|flag| flag != "--corrupt" && flag != "--minimal")
+    {
+        eprintln!("usage: replica SEED [--corrupt] [--minimal]");
+        std::process::exit(2);
+    }
     let healthy = fault_free(seed).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
     });
-    let recovered = recovered(seed, corrupt).unwrap_or_else(|e| {
+    let recovered = recovered(seed, corrupt, minimal).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
     });
