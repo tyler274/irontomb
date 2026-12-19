@@ -111,6 +111,7 @@
               ./crates/linear-export/src/transport.py
               ./tests/linear/export/capture.rs
               ./tests/linear/export/transport.py
+              ./tests/linear/identity/map.rs
             ];
             cargoExtraArgs = "--locked --workspace --all-targets";
           };
