@@ -50,7 +50,7 @@ pub fn migrate(connection: &mut Connection) -> Result<(), String> {
         return Err(format!("Unsupported store schema {version}"));
     }
     if version == SCHEMA {
-        return Ok(());
+        return ensure_stored_order(connection);
     }
     let tx = connection.transaction().map_err(db_error)?;
     if version == 0 && !table_exists(&tx, "board")? {
@@ -73,6 +73,62 @@ pub fn migrate(connection: &mut Connection) -> Result<(), String> {
     Ok(())
 }
 
+fn column_exists(connection: &Connection, table: &str, column: &str) -> Result<bool, String> {
+    let mut stmt = connection
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(db_error)?;
+    let rows = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(db_error)?;
+    for row in rows {
+        if row.map_err(db_error)? == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn ensure_stored_order(connection: &mut Connection) -> Result<(), String> {
+    if column_exists(connection, "members", "position")? {
+        return Ok(());
+    }
+    let tx = connection.transaction().map_err(db_error)?;
+    tx.execute_batch(
+        "ALTER TABLE members ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE projects ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE states ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE items ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE relations ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE assets ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE receipts ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         UPDATE members SET position = (
+            SELECT COUNT(*) FROM members AS other WHERE other.user_id < members.user_id
+         );
+         UPDATE projects SET position = (
+            SELECT COUNT(*) FROM projects AS other WHERE other.id < projects.id
+         );
+         UPDATE states SET position = (
+            SELECT COUNT(*) FROM states AS other
+            WHERE other.project_id = states.project_id AND other.id < states.id
+         );
+         UPDATE items SET position = (
+            SELECT COUNT(*) FROM items AS other WHERE other.id < items.id
+         );
+         UPDATE relations SET position = (
+            SELECT COUNT(*) FROM relations AS other WHERE other.id < relations.id
+         );
+         UPDATE assets SET position = (
+            SELECT COUNT(*) FROM assets AS other WHERE other.id < assets.id
+         );
+         UPDATE receipts SET position = (
+            SELECT COUNT(*) FROM receipts AS other WHERE other.operation < receipts.operation
+         );",
+    )
+    .map_err(db_error)?;
+    tx.commit().map_err(db_error)?;
+    Ok(())
+}
+
 fn empty_payload() -> Result<Payload, String> {
     payload_from_board(&Board::default())
 }
@@ -86,14 +142,17 @@ fn create_schema(tx: &Transaction<'_>) -> Result<(), String> {
          );
          CREATE TABLE members (
             user_id INTEGER PRIMARY KEY,
-            role TEXT NOT NULL
+            role TEXT NOT NULL,
+            position INTEGER NOT NULL
          );
          CREATE TABLE projects (
-            id INTEGER PRIMARY KEY
+            id INTEGER PRIMARY KEY,
+            position INTEGER NOT NULL
          );
          CREATE TABLE states (
             id INTEGER PRIMARY KEY,
-            project_id INTEGER NOT NULL REFERENCES projects(id)
+            project_id INTEGER NOT NULL REFERENCES projects(id),
+            position INTEGER NOT NULL
          );
          CREATE TABLE items (
             id INTEGER PRIMARY KEY,
@@ -102,7 +161,8 @@ fn create_schema(tx: &Transaction<'_>) -> Result<(), String> {
             title TEXT NOT NULL,
             description TEXT NOT NULL,
             state_id INTEGER NOT NULL,
-            rank INTEGER NOT NULL
+            rank INTEGER NOT NULL,
+            position INTEGER NOT NULL
          );
          CREATE TABLE comments (
             item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
@@ -115,20 +175,23 @@ fn create_schema(tx: &Transaction<'_>) -> Result<(), String> {
             id INTEGER PRIMARY KEY,
             kind TEXT NOT NULL,
             from_id INTEGER NOT NULL,
-            to_id INTEGER NOT NULL
+            to_id INTEGER NOT NULL,
+            position INTEGER NOT NULL
          );
          CREATE TABLE assets (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL,
             media_type TEXT NOT NULL,
             sha256 TEXT NOT NULL,
-            bytes TEXT NOT NULL
+            bytes TEXT NOT NULL,
+            position INTEGER NOT NULL
          );
          CREATE TABLE receipts (
             operation INTEGER PRIMARY KEY,
             actor INTEGER NOT NULL,
             revision INTEGER NOT NULL,
-            command TEXT NOT NULL
+            command TEXT NOT NULL,
+            position INTEGER NOT NULL
          );",
     )
     .map_err(db_error)
@@ -155,7 +218,7 @@ pub fn read_payload(connection: &Connection) -> Result<Payload, String> {
     let mut members = Vec::new();
     {
         let mut stmt = connection
-            .prepare("SELECT user_id, role FROM members ORDER BY user_id")
+            .prepare("SELECT user_id, role FROM members ORDER BY position")
             .map_err(db_error)?;
         let rows = stmt
             .query_map([], |row| {
@@ -173,7 +236,7 @@ pub fn read_payload(connection: &Connection) -> Result<Payload, String> {
     let mut projects = Vec::new();
     {
         let mut stmt = connection
-            .prepare("SELECT id FROM projects ORDER BY id")
+            .prepare("SELECT id FROM projects ORDER BY position")
             .map_err(db_error)?;
         let rows = stmt
             .query_map([], |row| row.get::<_, i64>(0))
@@ -182,7 +245,7 @@ pub fn read_payload(connection: &Connection) -> Result<Payload, String> {
             let project_id = id(row.map_err(db_error)?)?;
             let mut states = Vec::new();
             let mut state_stmt = connection
-                .prepare("SELECT id FROM states WHERE project_id = ?1 ORDER BY id")
+                .prepare("SELECT id FROM states WHERE project_id = ?1 ORDER BY position")
                 .map_err(db_error)?;
             let state_rows = state_stmt
                 .query_map([sql_id(project_id)], |row| row.get::<_, i64>(0))
@@ -201,7 +264,7 @@ pub fn read_payload(connection: &Connection) -> Result<Payload, String> {
         let mut stmt = connection
             .prepare(
                 "SELECT id, project_id, author, title, description, state_id, rank
-                 FROM items ORDER BY id",
+                 FROM items ORDER BY position",
             )
             .map_err(db_error)?;
         let rows = stmt
@@ -252,7 +315,7 @@ pub fn read_payload(connection: &Connection) -> Result<Payload, String> {
     let mut relations = Vec::new();
     {
         let mut stmt = connection
-            .prepare("SELECT id, kind, from_id, to_id FROM relations ORDER BY id")
+            .prepare("SELECT id, kind, from_id, to_id FROM relations ORDER BY position")
             .map_err(db_error)?;
         let rows = stmt
             .query_map([], |row| {
@@ -277,7 +340,7 @@ pub fn read_payload(connection: &Connection) -> Result<Payload, String> {
     let mut assets = Vec::new();
     {
         let mut stmt = connection
-            .prepare("SELECT id, name, media_type, sha256, bytes FROM assets ORDER BY id")
+            .prepare("SELECT id, name, media_type, sha256, bytes FROM assets ORDER BY position")
             .map_err(db_error)?;
         let rows = stmt
             .query_map([], |row| {
@@ -304,7 +367,7 @@ pub fn read_payload(connection: &Connection) -> Result<Payload, String> {
     let mut receipts = Vec::new();
     {
         let mut stmt = connection
-            .prepare("SELECT operation, actor, revision, command FROM receipts ORDER BY operation")
+            .prepare("SELECT operation, actor, revision, command FROM receipts ORDER BY position")
             .map_err(db_error)?;
         let rows = stmt
             .query_map([], |row| {
@@ -360,31 +423,31 @@ pub fn write_payload(tx: &Transaction<'_>, payload: &Payload) -> Result<(), Stri
         rusqlite::params![sql_id(payload.workspace), payload.revision as i64],
     )
     .map_err(db_error)?;
-    for member in &payload.members {
+    for (position, member) in payload.members.iter().enumerate() {
         tx.execute(
-            "INSERT INTO members (user_id, role) VALUES (?1, ?2)",
-            rusqlite::params![sql_id(member.user), role_name(member.role)],
+            "INSERT INTO members (user_id, role, position) VALUES (?1, ?2, ?3)",
+            rusqlite::params![sql_id(member.user), role_name(member.role), position as i64],
         )
         .map_err(db_error)?;
     }
-    for project in &payload.projects {
+    for (position, project) in payload.projects.iter().enumerate() {
         tx.execute(
-            "INSERT INTO projects (id) VALUES (?1)",
-            [sql_id(project.id)],
+            "INSERT INTO projects (id, position) VALUES (?1, ?2)",
+            rusqlite::params![sql_id(project.id), position as i64],
         )
         .map_err(db_error)?;
-        for state in &project.states {
+        for (state_position, state) in project.states.iter().enumerate() {
             tx.execute(
-                "INSERT INTO states (id, project_id) VALUES (?1, ?2)",
-                rusqlite::params![sql_id(*state), sql_id(project.id)],
+                "INSERT INTO states (id, project_id, position) VALUES (?1, ?2, ?3)",
+                rusqlite::params![sql_id(*state), sql_id(project.id), state_position as i64],
             )
             .map_err(db_error)?;
         }
     }
-    for item in &payload.items {
+    for (position, item) in payload.items.iter().enumerate() {
         tx.execute(
-            "INSERT INTO items (id, project_id, author, title, description, state_id, rank)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO items (id, project_id, author, title, description, state_id, rank, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             rusqlite::params![
                 sql_id(item.id),
                 sql_id(item.project),
@@ -392,7 +455,8 @@ pub fn write_payload(tx: &Transaction<'_>, payload: &Payload) -> Result<(), Stri
                 item.title,
                 item.description,
                 sql_id(item.state),
-                item.rank
+                item.rank,
+                position as i64
             ],
         )
         .map_err(db_error)?;
@@ -409,39 +473,44 @@ pub fn write_payload(tx: &Transaction<'_>, payload: &Payload) -> Result<(), Stri
             .map_err(db_error)?;
         }
     }
-    for relation in &payload.relations {
+    for (position, relation) in payload.relations.iter().enumerate() {
         tx.execute(
-            "INSERT INTO relations (id, kind, from_id, to_id) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO relations (id, kind, from_id, to_id, position) VALUES (?1, ?2, ?3, ?4, ?5)",
             rusqlite::params![
                 sql_id(relation.id),
                 kind_name(relation.kind),
                 sql_id(relation.from),
-                sql_id(relation.to)
+                sql_id(relation.to),
+                position as i64
             ],
         )
         .map_err(db_error)?;
     }
-    for asset in &payload.assets {
+    for (position, asset) in payload.assets.iter().enumerate() {
         tx.execute(
-            "INSERT INTO assets (id, name, media_type, sha256, bytes) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO assets (id, name, media_type, sha256, bytes, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             rusqlite::params![
                 sql_id(asset.id),
                 asset.name,
                 asset.media_type,
                 asset.sha256,
-                asset.bytes
+                asset.bytes,
+                position as i64
             ],
         )
         .map_err(db_error)?;
     }
-    for receipt in &payload.receipts {
+    for (position, receipt) in payload.receipts.iter().enumerate() {
         tx.execute(
-            "INSERT INTO receipts (operation, actor, revision, command) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO receipts (operation, actor, revision, command, position)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             rusqlite::params![
                 sql_id(receipt.operation),
                 sql_id(receipt.actor),
                 receipt.revision as i64,
-                serde_json::to_string(&receipt.command).map_err(|e| e.to_string())?
+                serde_json::to_string(&receipt.command).map_err(|e| e.to_string())?,
+                position as i64
             ],
         )
         .map_err(db_error)?;

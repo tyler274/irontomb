@@ -77,7 +77,12 @@ impl Store {
 
     pub fn restore_archive(&mut self, bytes: &[u8]) -> Result<(), String> {
         let archive = Archive::from_slice(bytes)?;
-        self.replace_payload(&archive.payload)
+        self.replace_payload(&archive.payload)?;
+        let exported = Archive::from_slice(&self.export_archive()?)?;
+        if exported.payload != archive.payload || exported.checksum != archive.checksum {
+            return Err("reopened database differs from backup".into());
+        }
+        Ok(())
     }
 
     fn replace_payload(&mut self, payload: &irontomb_backup::Payload) -> Result<(), String> {
@@ -86,6 +91,9 @@ impl Store {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         write_payload(&tx, payload)?;
+        if read_payload(&tx)? != *payload {
+            return Err("reopened database differs from backup".into());
+        }
         tx.commit().map_err(db_error)
     }
 }
@@ -289,6 +297,88 @@ mod tests {
     }
 
     #[test]
+    fn previous_store_schema_opens_and_keeps_id_order() -> Result<(), String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("schema2.sqlite");
+        {
+            let db = Connection::open(&path).map_err(db_error)?;
+            db.execute_batch(
+                "PRAGMA user_version = 2;
+                 CREATE TABLE workspace (
+                    id INTEGER PRIMARY KEY CHECK(id = 1),
+                    workspace_id INTEGER NOT NULL,
+                    revision INTEGER NOT NULL
+                 );
+                 CREATE TABLE members (
+                    user_id INTEGER PRIMARY KEY,
+                    role TEXT NOT NULL
+                 );
+                 CREATE TABLE projects (
+                    id INTEGER PRIMARY KEY
+                 );
+                 CREATE TABLE states (
+                    id INTEGER PRIMARY KEY,
+                    project_id INTEGER NOT NULL REFERENCES projects(id)
+                 );
+                 CREATE TABLE items (
+                    id INTEGER PRIMARY KEY,
+                    project_id INTEGER NOT NULL REFERENCES projects(id),
+                    author INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    state_id INTEGER NOT NULL,
+                    rank INTEGER NOT NULL
+                 );
+                 CREATE TABLE comments (
+                    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+                    position INTEGER NOT NULL,
+                    author INTEGER NOT NULL,
+                    body TEXT NOT NULL,
+                    PRIMARY KEY (item_id, position)
+                 );
+                 CREATE TABLE relations (
+                    id INTEGER PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    from_id INTEGER NOT NULL,
+                    to_id INTEGER NOT NULL
+                 );
+                 CREATE TABLE assets (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    media_type TEXT NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    bytes TEXT NOT NULL
+                 );
+                 CREATE TABLE receipts (
+                    operation INTEGER PRIMARY KEY,
+                    actor INTEGER NOT NULL,
+                    revision INTEGER NOT NULL,
+                    command TEXT NOT NULL
+                 );
+                 INSERT INTO workspace VALUES (1, 7, 0);
+                 INSERT INTO members VALUES (1, 'owner');
+                 INSERT INTO projects VALUES (10);
+                 INSERT INTO states VALUES (11, 10);
+                 INSERT INTO items VALUES (50, 10, 1, 'Beta', '', 11, 1);
+                 INSERT INTO items VALUES (40, 10, 1, 'Alpha', '', 11, 1);",
+            )
+            .map_err(db_error)?;
+        }
+        let store = Store::open(&path)?;
+        let archive = Archive::from_slice(&store.export_archive()?)?;
+        assert_eq!(
+            archive
+                .payload
+                .items
+                .iter()
+                .map(|item| item.id.get())
+                .collect::<Vec<_>>(),
+            [40, 50]
+        );
+        Ok(())
+    }
+
+    #[test]
     fn rejected_archives_do_not_replace_existing_state() -> Result<(), String> {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("live.sqlite");
@@ -308,6 +398,75 @@ mod tests {
 
         let store = Store::open(&path)?;
         assert_eq!(store.load()?.to_json()?, before);
+        let mut store = Store::open(&path)?;
+        assert!(store.restore_archive(truncated).is_err());
+        assert!(store.restore_archive(unsupported.as_bytes()).is_err());
+        assert!(
+            store
+                .restore_archive(&serde_json::to_vec(&damaged).unwrap())
+                .is_err()
+        );
+        assert_eq!(store.load()?.to_json()?, before);
+        Ok(())
+    }
+
+    #[test]
+    fn restore_preserves_reversed_item_and_member_order() -> Result<(), String> {
+        let mut archive = fixture_linked_workspace()?;
+        archive.payload.items.reverse();
+        archive.payload.members.reverse();
+        archive.checksum = archive.payload.checksum()?;
+        let bytes = archive.to_vec()?;
+        let parsed = Archive::from_slice(&bytes)?;
+        assert_eq!(
+            parsed
+                .payload
+                .items
+                .iter()
+                .map(|item| item.id.get())
+                .collect::<Vec<_>>(),
+            [50, 40]
+        );
+        assert_eq!(
+            parsed
+                .payload
+                .members
+                .iter()
+                .map(|member| member.user.get())
+                .collect::<Vec<_>>(),
+            [2, 1]
+        );
+
+        let mut store = Store::open(":memory:")?;
+        store.restore_archive(&bytes)?;
+        let exported = Archive::from_slice(&store.export_archive()?)?;
+        assert_eq!(exported.checksum, parsed.checksum);
+        assert_eq!(exported.payload, parsed.payload);
+        assert_eq!(
+            exported
+                .payload
+                .items
+                .iter()
+                .map(|item| item.id.get())
+                .collect::<Vec<_>>(),
+            [50, 40]
+        );
+        assert_eq!(
+            exported
+                .payload
+                .members
+                .iter()
+                .map(|member| member.user.get())
+                .collect::<Vec<_>>(),
+            [2, 1]
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("reversed.sqlite");
+        restore_to_path(&bytes, &path)?;
+        let restored = Archive::from_slice(&Store::open(&path)?.export_archive()?)?;
+        assert_eq!(restored.checksum, parsed.checksum);
+        assert_eq!(restored.payload, parsed.payload);
         Ok(())
     }
 
