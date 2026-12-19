@@ -1,20 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-profile=pr
-seed=42
-while (($#)); do
-  case $1 in
-    --profile) profile=$2; shift 2 ;;
-    --seed) seed=$2; shift 2 ;;
-    *) exit 2 ;;
-  esac
-done
-case $profile in
-  pr) runs=1000 ;;
-  nightly) runs=1000000 ;;
-  *) exit 2 ;;
-esac
-[[ $seed =~ ^[1-9][0-9]*$ ]] || exit 2
-mkdir -p fuzz/corpus/backup
-cargo fuzz run backup fuzz/corpus/backup fuzz/seeds -- -runs="$runs" -seed="$seed"
+
+# Host interpreters and cargo-fuzz are optional. Re-enter the pinned fuzz shell
+# rather than skipping a missing tool.
+if ! command -v python3 >/dev/null 2>&1 || ! command -v cargo >/dev/null 2>&1 || ! command -v cargo-fuzz >/dev/null 2>&1; then
+  if command -v nix >/dev/null 2>&1; then
+    exec nix develop .#fuzz -c "$0" "$@"
+  fi
+  echo 'campaign requires python3, cargo and cargo-fuzz (or nix develop .#fuzz)' >&2
+  exit 2
+fi
+
+exec python3 -IB verification/faults/run.py "$@"
