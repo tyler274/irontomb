@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "workspace": 1,
+  "owner": 1,
+  "revision": 5,
+  "members": [
+    {"user": 1, "role": "Owner"},
+    {"user": 2, "role": "Viewer"}
+  ],
+  "projects": [
+    {
+      "id": 10,
+      "states": [11, 12],
+      "items": [
+        {
+          "id": 50,
+          "author": 1,
+          "title": "later",
+          "description": "",
+          "state": 11,
+          "rank": 7,
+          "comments": []
+        },
+        {
+          "id": 40,
+          "author": 1,
+          "title": "earlier",
+          "description": "kept",
+          "state": 11,
+          "rank": 7,
+          "comments": ["note"]
+        }
+      ]
+    }
+  ]
+}
