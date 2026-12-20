@@ -1,0 +1,16 @@
+{
+  "workspace": 1,
+  "owner": 1,
+  "viewer": 2,
+  "project": 10,
+  "columns": [
+    {"id": 11, "label": "To do"},
+    {"id": 12, "label": "In progress"},
+    {"id": 13, "label": "Done"}
+  ],
+  "cards": [
+    {"id": 50, "title": "beta", "rank": 7, "state": 11},
+    {"id": 40, "title": "alpha", "rank": 7, "state": 11}
+  ],
+  "reject_move": {"item": 50, "state": 13}
+}
