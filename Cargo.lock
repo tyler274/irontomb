@@ -899,6 +899,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "irontomb-service"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "irontomb-core",
+ "sha2",
+]
+
+[[package]]
 name = "irontomb-store"
 version = "0.1.0"
 dependencies = [
