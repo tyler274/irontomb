@@ -899,6 +899,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "irontomb-mcp-local"
+version = "0.1.0"
+dependencies = [
+ "irontomb-backup",
+ "irontomb-core",
+ "irontomb-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "irontomb-service"
 version = "0.1.0"
 dependencies = [

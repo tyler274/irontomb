@@ -115,6 +115,7 @@
               ./tests/browser/storage/previous_schema_v1.json
               ./tests/service/auth/auth.rs
               ./tests/browser/board/fixture.json
+              ./tests/mcp/smoke/mod.rs
             ];
             cargoExtraArgs = "--locked --workspace --all-targets";
           };

@@ -1,0 +1,17 @@
+[package]
+name = "irontomb-mcp-local"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "irontomb_mcp_local"
+
+[dependencies]
+irontomb-core = { path = "../core" }
+irontomb-store = { path = "../store" }
+irontomb-backup = { path = "../backup" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
