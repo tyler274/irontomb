@@ -899,6 +899,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "irontomb-service"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "irontomb-core",
+ "sha2",
+]
+
+[[package]]
 name = "irontomb-store"
 version = "0.1.0"
 dependencies = [
@@ -909,6 +918,16 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "irontomb-ui"
+version = "0.1.0"
+dependencies = [
+ "irontomb-core",
+ "leptos",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

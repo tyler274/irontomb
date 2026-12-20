@@ -113,7 +113,8 @@
               ./tests/linear/export/transport.py
               ./tests/linear/identity/map.rs
               ./tests/browser/storage/previous_schema_v1.json
-
+              ./tests/service/auth/auth.rs
+              ./tests/browser/board/fixture.json
             ];
             cargoExtraArgs = "--locked --workspace --all-targets";
           };
