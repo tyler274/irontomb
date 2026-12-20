@@ -1,0 +1,14 @@
+[package]
+name = "irontomb-service"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+getrandom = "0.4"
+irontomb-core = { path = "../core" }
+sha2 = "0.10"
+
+[[test]]
+name = "auth"
+path = "../../tests/service/auth/auth.rs"
