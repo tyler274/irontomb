@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-export-indexeddb"
+description = "Enables the export_indexeddb command without any pre-configured scope."
+commands.allow = ["export_indexeddb"]
+
+[[permission]]
+identifier = "deny-export-indexeddb"
+description = "Denies the export_indexeddb command without any pre-configured scope."
+commands.deny = ["export_indexeddb"]
