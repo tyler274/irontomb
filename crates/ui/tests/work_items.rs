@@ -165,6 +165,73 @@ fn work_items_expose_conflicts_instead_of_overwriting() {
 }
 
 #[test]
+fn work_items_ui_save_exposes_conflict_instead_of_restamping() {
+    let fixture = fixture();
+    let mut session = open_fixture(&fixture).unwrap();
+    let item = fixture_id(fixture.concurrent_edit.item);
+    session
+        .save_draft(
+            Some(item),
+            &fixture.concurrent_edit.local_title,
+            &fixture.concurrent_edit.local_description,
+            true,
+        )
+        .unwrap();
+    session
+        .peer_edit(
+            fixture_id(fixture.owner),
+            item,
+            &fixture.concurrent_edit.remote_title,
+            &fixture.concurrent_edit.remote_description,
+        )
+        .unwrap();
+    // UI Save: on_save writes the form with interrupted=false, then commits.
+    session
+        .save_draft(
+            Some(item),
+            &fixture.concurrent_edit.local_title,
+            &fixture.concurrent_edit.local_description,
+            false,
+        )
+        .unwrap();
+    let error = session.commit_draft(item).unwrap_err();
+    assert!(error.contains("conflict"));
+    let conflict = session.conflict().expect("conflict is exposed");
+    assert_eq!(conflict.local_title, fixture.concurrent_edit.local_title);
+    assert_eq!(conflict.remote_title, fixture.concurrent_edit.remote_title);
+    assert_eq!(
+        session.item(item).unwrap().title,
+        fixture.concurrent_edit.remote_title
+    );
+    assert_eq!(
+        session.item(item).unwrap().description,
+        fixture.concurrent_edit.remote_description
+    );
+    let draft = session
+        .recover_draft(Some(item))
+        .expect("local draft remains after conflict");
+    assert_eq!(draft.title, fixture.concurrent_edit.local_title);
+    assert_ne!(draft.base_revision, session.item(item).unwrap().revision);
+}
+
+#[test]
+fn work_items_ui_save_commits_when_revision_is_unchanged() {
+    let fixture = fixture();
+    let mut session = open_fixture(&fixture).unwrap();
+    let item = fixture_id(40);
+    session
+        .save_draft(Some(item), "alpha-local", "from-draft", true)
+        .unwrap();
+    session
+        .save_draft(Some(item), "alpha-local", "from-draft", false)
+        .unwrap();
+    session.commit_draft(item).unwrap();
+    assert_eq!(session.item(item).unwrap().title, "alpha-local");
+    assert!(session.conflict().is_none());
+    assert!(session.recover_draft(Some(item)).is_none());
+}
+
+#[test]
 fn work_items_viewer_bulk_edit_changes_nothing() {
     let fixture = fixture();
     let mut session = open_fixture(&fixture).unwrap();

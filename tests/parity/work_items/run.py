@@ -62,8 +62,8 @@ def model(fixture):
     items[str(concurrent["item"])]["draft"] = {
         "title": concurrent["local_title"],
         "description": concurrent["local_description"],
-        "interrupted": True,
-        "base_revision": 2,
+        "interrupted": False,
+        "base_revision": 1,
     }
     events.append({"op": "concurrent_edit", "conflict": True, "state": snapshot()})
     return events

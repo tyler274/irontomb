@@ -156,9 +156,15 @@ impl Session {
     ) -> Result<Draft, String> {
         let base_revision = match item {
             Some(item) => {
-                self.item(item)
+                let current = self
+                    .item(item)
                     .ok_or_else(|| "That work item is not on this board.".to_string())?
-                    .revision
+                    .revision;
+                // Keep the revision the draft started from. Restamping to the live
+                // revision would hide a peer edit and let Save overwrite it.
+                self.draft_for(Some(item.get()))
+                    .map(|draft| draft.base_revision)
+                    .unwrap_or(current)
             }
             None => self.workspace.revision(),
         };
@@ -509,10 +515,20 @@ pub fn replay_trace(fixture_json: &str) -> Result<String, String> {
         &fixture.concurrent_edit.remote_title,
         &fixture.concurrent_edit.remote_description,
     )?;
+    // UI Save writes the open form with interrupted=false, then commits.
+    session.save_draft(
+        Some(id(fixture.concurrent_edit.item)),
+        &fixture.concurrent_edit.local_title,
+        &fixture.concurrent_edit.local_description,
+        false,
+    )?;
     let conflict = session
         .commit_draft(id(fixture.concurrent_edit.item))
         .is_err()
-        && session.conflict().is_some();
+        && session.conflict().is_some()
+        && session
+            .item(id(fixture.concurrent_edit.item))
+            .is_some_and(|item| item.title == fixture.concurrent_edit.remote_title);
     events.push(observe("concurrent_edit", &session, conflict));
     serde_json::to_string(&events).map_err(|error| error.to_string())
 }
