@@ -21,11 +21,12 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7
         with:
           use-flakehub: false
-      - run: nix develop .#web -c bash -c 'cd apps/web && env -u NO_COLOR trunk build --release --locked true'
-      - run: python3 scripts/check_site.py apps/web/dist
+      - run: nix develop .#web -c bash -c 'env -u NO_COLOR trunk build --release --locked --public-url /irontomb/ web/index.html'
+      - run: python3 scripts/check_site.py web/dist
+      - run: cp web/dist/index.html web/dist/404.html
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
-          path: apps/web/dist
+          path: web/dist
   publish:
     if: inputs.publish && github.ref == 'refs/heads/main'
     needs: build
