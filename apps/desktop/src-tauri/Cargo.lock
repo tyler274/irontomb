@@ -1500,9 +1500,11 @@ dependencies = [
  "irontomb-store",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tempfile",
+ "url",
 ]
 
 [[package]]

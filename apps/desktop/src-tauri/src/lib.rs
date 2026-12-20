@@ -4,12 +4,14 @@
 #![forbid(unsafe_code)]
 
 mod convert;
+pub mod native;
 
 use convert::{archive_from_browser_backup, record_from_payload, workspace_from_payload};
 use irontomb_backup::Archive;
 use irontomb_core::operations::{Action, Command, Id};
 use irontomb_indexeddb::encode;
 use irontomb_store::{Store, restore_to_path};
+use native::NativeShell;
 use serde::Deserialize;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -355,6 +357,7 @@ pub fn run() -> Result<(), String> {
             store: Store::configured()?,
             restore_dir: None,
         }))
+        .manage(std::sync::Mutex::new(NativeShell::default()))
         .invoke_handler(tauri::generate_handler![
             load_board,
             save_board,
@@ -364,6 +367,7 @@ pub fn run() -> Result<(), String> {
             select_restore_destination,
             restore_backup
         ])
+        .setup(|app| native::attach(app).map_err(Into::into))
         .run(tauri::generate_context!())
         .map_err(|error| error.to_string())
 }
