@@ -386,6 +386,65 @@ fn content_missing_scoped_views_are_not_empty_ok() {
 }
 
 #[test]
+fn content_omitted_collections_keep_unavailable_status() {
+    let mut store = ContentStore::new();
+    store
+        .apply_json(
+            r#"{
+              "comments":{"status":"unavailable"},
+              "documents":{"status":"unavailable"},
+              "assets":{"status":"unavailable"}
+            }"#,
+        )
+        .unwrap();
+    assert_eq!(store.comments_status, CollectionStatus::Unavailable);
+    assert_eq!(store.documents_status, CollectionStatus::Unavailable);
+    assert_eq!(store.assets_status, CollectionStatus::Unavailable);
+    store
+        .apply_json(r#"{"views":{"general":{"status":"ok","items":[]}}}"#)
+        .unwrap();
+    assert_eq!(store.comments_status, CollectionStatus::Unavailable);
+    assert_eq!(store.documents_status, CollectionStatus::Unavailable);
+    assert_eq!(store.assets_status, CollectionStatus::Unavailable);
+    for scope in ["comments", "documents", "assets"] {
+        assert!(
+            store.unavailable.iter().any(|row| row.scope == scope),
+            "omitted {scope} must keep the prior unavailable report"
+        );
+    }
+}
+
+#[test]
+fn content_omitted_collections_keep_failed_status() {
+    let mut store = ContentStore::new();
+    store
+        .apply_json(
+            r#"{
+              "comments":{"status":"failed"},
+              "documents":{"status":"failed"},
+              "assets":{"status":"failed"}
+            }"#,
+        )
+        .unwrap();
+    assert_eq!(store.comments_status, CollectionStatus::Failed);
+    assert_eq!(store.documents_status, CollectionStatus::Failed);
+    assert_eq!(store.assets_status, CollectionStatus::Failed);
+    store.apply_json("{}").unwrap();
+    assert_eq!(store.comments_status, CollectionStatus::Failed);
+    assert_eq!(store.documents_status, CollectionStatus::Failed);
+    assert_eq!(store.assets_status, CollectionStatus::Failed);
+    for source_id in ["comments", "documents", "assets"] {
+        assert!(
+            store
+                .failed_retrieval
+                .iter()
+                .any(|row| { row.source_id == source_id && row.reason == RetrievalStatus::Failed }),
+            "omitted {source_id} must keep the prior failed retrieval report"
+        );
+    }
+}
+
+#[test]
 fn content_later_ok_retrieval_keeps_local_id() {
     let mut store = ContentStore::new();
     apply_fixture(&mut store);

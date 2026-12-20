@@ -346,7 +346,7 @@ impl ContentStore {
     /// Failure leaves `self` unchanged. Unavailable scopes and failed
     /// retrieval are recorded; they are not treated as empty collections.
     pub fn apply(&mut self, observation: &Observation) -> Result<(), Error> {
-        let parsed = ParsedObservation::parse(observation, Vec::new(), ViewPresence::all())?;
+        let parsed = ParsedObservation::parse(observation, Vec::new(), CollectionPresence::all())?;
         self.commit(parsed)
     }
 
@@ -363,12 +363,19 @@ impl ContentStore {
 
     fn commit(&mut self, parsed: ParsedObservation) -> Result<(), Error> {
         let mut next = self.clone();
-        next.merge_comments(&parsed)?;
-        next.merge_documents(&parsed)?;
+        if parsed.comments_present {
+            next.merge_comments(&parsed)?;
+            next.comments_status = parsed.comments_status;
+        }
+        if parsed.documents_present {
+            next.merge_documents(&parsed)?;
+            next.documents_status = parsed.documents_status;
+        }
         next.merge_views(&parsed)?;
-        next.merge_assets(&parsed)?;
-        next.comments_status = parsed.comments_status;
-        next.documents_status = parsed.documents_status;
+        if parsed.assets_present {
+            next.merge_assets(&parsed)?;
+            next.assets_status = parsed.assets_status;
+        }
         if parsed.views_general_present {
             next.views_general_status = parsed.views_general_status;
         }
@@ -378,7 +385,6 @@ impl ContentStore {
         if parsed.views_archived_present {
             next.views_archived_status = parsed.views_archived_status;
         }
-        next.assets_status = parsed.assets_status;
         next.unsupported.extend(parsed.unsupported);
         next.unsupported.sort();
         next.unsupported.dedup();
@@ -773,7 +779,7 @@ fn hex_value(byte: u8) -> Result<u8, Error> {
 
 fn parse_observation_json(
     text: &str,
-) -> Result<(Observation, Vec<UnsupportedField>, ViewPresence), Error> {
+) -> Result<(Observation, Vec<UnsupportedField>, CollectionPresence), Error> {
     let value: Value = serde_json::from_str(text).map_err(|_| Error::InvalidJson)?;
     let object = value.as_object().ok_or(Error::InvalidJson)?;
     let mut unsupported = Vec::new();
@@ -787,7 +793,7 @@ fn parse_observation_json(
     }
     let comments = parse_comment_collection(object.get("comments"), &mut unsupported)?;
     let documents = parse_document_collection(object.get("documents"), &mut unsupported)?;
-    let ((views_general, views_scoped, views_archived), presence) =
+    let ((views_general, views_scoped, views_archived), views) =
         parse_views(object.get("views"), &mut unsupported)?;
     let assets = parse_asset_collection(object.get("assets"), &mut unsupported)?;
     Ok((
@@ -800,7 +806,14 @@ fn parse_observation_json(
             assets,
         },
         unsupported,
-        presence,
+        CollectionPresence {
+            comments: object.contains_key("comments"),
+            documents: object.contains_key("documents"),
+            views_general: views.general,
+            views_scoped: views.scoped,
+            views_archived: views.archived,
+            assets: object.contains_key("assets"),
+        },
     ))
 }
 
@@ -887,12 +900,25 @@ struct ViewPresence {
     archived: bool,
 }
 
-impl ViewPresence {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CollectionPresence {
+    comments: bool,
+    documents: bool,
+    views_general: bool,
+    views_scoped: bool,
+    views_archived: bool,
+    assets: bool,
+}
+
+impl CollectionPresence {
     fn all() -> Self {
         Self {
-            general: true,
-            scoped: true,
-            archived: true,
+            comments: true,
+            documents: true,
+            views_general: true,
+            views_scoped: true,
+            views_archived: true,
+            assets: true,
         }
     }
 }
@@ -1179,9 +1205,12 @@ struct ParsedObservation {
     views_scoped_status: CollectionStatus,
     views_archived_status: CollectionStatus,
     assets_status: CollectionStatus,
+    comments_present: bool,
+    documents_present: bool,
     views_general_present: bool,
     views_scoped_present: bool,
     views_archived_present: bool,
+    assets_present: bool,
     unsupported: Vec<UnsupportedField>,
 }
 
@@ -1189,7 +1218,7 @@ impl ParsedObservation {
     fn parse(
         observation: &Observation,
         unsupported: Vec<UnsupportedField>,
-        presence: ViewPresence,
+        presence: CollectionPresence,
     ) -> Result<Self, Error> {
         Ok(Self {
             comments: parse_comment_rows(&observation.comments)?,
@@ -1213,9 +1242,12 @@ impl ParsedObservation {
             views_scoped_status: observation.views_scoped.status,
             views_archived_status: observation.views_archived.status,
             assets_status: observation.assets.status,
-            views_general_present: presence.general,
-            views_scoped_present: presence.scoped,
-            views_archived_present: presence.archived,
+            comments_present: presence.comments,
+            documents_present: presence.documents,
+            views_general_present: presence.views_general,
+            views_scoped_present: presence.views_scoped,
+            views_archived_present: presence.views_archived,
+            assets_present: presence.assets,
             unsupported,
         })
     }
