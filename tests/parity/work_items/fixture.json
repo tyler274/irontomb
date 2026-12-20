@@ -1,0 +1,50 @@
+{
+  "workspace": 1,
+  "owner": 1,
+  "editor": 3,
+  "viewer": 2,
+  "project": 10,
+  "columns": [
+    {"id": 11, "label": "To do"},
+    {"id": 12, "label": "In progress"},
+    {"id": 13, "label": "Done"}
+  ],
+  "items": [
+    {
+      "id": 40,
+      "title": "alpha",
+      "description": "kept",
+      "rank": 7,
+      "state": 11,
+      "restricted": false
+    },
+    {
+      "id": 50,
+      "title": "beta",
+      "description": "locked",
+      "rank": 7,
+      "state": 11,
+      "restricted": true
+    }
+  ],
+  "attachment": {
+    "id": 70,
+    "name": "notes.txt",
+    "mime": "text/plain",
+    "size": 12,
+    "digest": "sha256:notes",
+    "uri": "local:notes.txt"
+  },
+  "interrupted_draft": {
+    "item": 40,
+    "title": "alpha-draft",
+    "description": "unsaved"
+  },
+  "concurrent_edit": {
+    "item": 40,
+    "remote_title": "alpha-remote",
+    "remote_description": "from-peer",
+    "local_title": "alpha-local",
+    "local_description": "from-draft"
+  }
+}
