@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "irontomb-web"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+irontomb-core = { path = "../crates/core" }
+irontomb-backup = { path = "../crates/backup" }
+irontomb-ui = { path = "../crates/ui" }
+leptos = { version = "0.8", features = ["csr"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Window", "Location"] }
+serde_json = "1"
