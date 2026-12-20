@@ -1,0 +1,4119 @@
+# Plane MCP operation inventory. Counts come from the pinned revision, not from memory.
+# Compatibility is a mapping, not an implementation or a passing conformance result.
+
+[reference]
+plane_mcp = "44112ce6e2110fb9fa0e81f1ed9125877db77737"
+source = "plane_mcp/tools/registry.py"
+recounted = true
+method = "AST recount of RESOURCES, Action rows, LEGACY, LEGACY_UNMAPPED, and tests/tools/_retired_names.py"
+
+[baseline]
+tools = 33
+operations = 233
+aliases = 169
+unmapped = 7
+retained = 1
+retired = 177
+
+[observed]
+tools = 33
+operations = 233
+aliases = 169
+unmapped = 7
+retained = 1
+retired = 177
+read = 93
+destructive = 39
+open_world = 1
+
+[drift]
+tools = 0
+operations = 0
+aliases = 0
+unmapped = 0
+retained = 0
+retired = 0
+explanation = "Recount at 44112ce6e2110fb9fa0e81f1ed9125877db77737 matched the baseline: 33 tools, 233 operations, 169 aliases, 7 unmapped names, 1 retained tool, and 177 retired names. No drift."
+
+[policy]
+categories = ["local", "service-only", "unsupported", "intentionally_different"]
+
+[fixtures]
+multi_operation_tool = "tests/mcp/inventory/fixtures/multi_operation_tool.json"
+alias = "tests/mcp/inventory/fixtures/alias.json"
+service_only_action = "tests/mcp/inventory/fixtures/service_only_action.json"
+linear_agent_sequence = "tests/mcp/inventory/fixtures/linear_agent_sequence.json"
+expected = "tests/mcp/inventory/expected.json"
+
+[[tool]]
+name = "customer"
+source = "plane_mcp/tools/customer.py"
+operations = 7
+
+[[operation]]
+tool = "customer"
+action = "list"
+requires = []
+optional = ["query", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer.py#list"
+justification = "customer.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer"
+action = "retrieve"
+requires = ["customer_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer.py#retrieve"
+justification = "customer.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer"
+action = "create"
+requires = ["name"]
+optional = ["description_html", "email", "website_url", "domain", "employees", "stage", "contract_status", "revenue", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer.py#create"
+justification = "customer.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer"
+action = "update"
+requires = ["customer_id"]
+optional = ["name", "description_html", "email", "website_url", "domain", "employees", "stage", "contract_status", "revenue", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer.py#update"
+justification = "customer.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer"
+action = "delete"
+requires = []
+optional = ["customer_id", "external_source", "external_id"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer.py#delete"
+justification = "customer.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer"
+action = "list_workitems"
+requires = ["customer_id"]
+optional = ["customer_request_id", "search"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer.py#list_workitems"
+justification = "customer.list_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer"
+action = "manage_workitems"
+requires = ["customer_id"]
+optional = ["link_ids", "unlink_ids", "customer_request_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer.py#manage_workitems"
+justification = "customer.manage_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "customer_property"
+source = "plane_mcp/tools/customer_property.py"
+operations = 7
+
+[[operation]]
+tool = "customer_property"
+action = "list"
+requires = []
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_property.py#list"
+justification = "customer_property.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_property"
+action = "retrieve"
+requires = ["property_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_property.py#retrieve"
+justification = "customer_property.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_property"
+action = "create"
+requires = ["display_name", "property_type"]
+optional = ["relation_type", "description", "is_required", "is_multi", "is_active", "default_value", "options", "display_format", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_property.py#create"
+justification = "customer_property.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_property"
+action = "update"
+requires = ["property_id"]
+optional = ["display_name", "relation_type", "description", "is_required", "is_multi", "is_active", "default_value", "options", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_property.py#update"
+justification = "customer_property.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_property"
+action = "delete"
+requires = ["property_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_property.py#delete"
+justification = "customer_property.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_property"
+action = "get_values"
+requires = ["customer_id"]
+optional = ["property_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_property.py#get_values"
+justification = "customer_property.get_values has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_property"
+action = "set_values"
+requires = ["customer_id", "values"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_property.py#set_values"
+justification = "customer_property.set_values has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "customer_request"
+source = "plane_mcp/tools/customer_request.py"
+operations = 5
+
+[[operation]]
+tool = "customer_request"
+action = "list"
+requires = ["customer_id"]
+optional = ["query", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_request.py#list"
+justification = "customer_request.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_request"
+action = "retrieve"
+requires = ["customer_id", "request_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_request.py#retrieve"
+justification = "customer_request.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_request"
+action = "create"
+requires = ["customer_id", "name"]
+optional = ["description_html", "link", "workitem_ids"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_request.py#create"
+justification = "customer_request.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_request"
+action = "update"
+requires = ["customer_id", "request_id"]
+optional = ["name", "description_html", "link"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_request.py#update"
+justification = "customer_request.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "customer_request"
+action = "delete"
+requires = ["customer_id", "request_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/customer_request.py#delete"
+justification = "customer_request.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "cycle"
+source = "plane_mcp/tools/cycle.py"
+operations = 11
+
+[[operation]]
+tool = "cycle"
+action = "list"
+requires = ["project_id"]
+optional = ["archived", "status", "cursor", "per_page", "order_by"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#list"
+justification = "cycle.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "retrieve"
+requires = ["project_id", "cycle_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#retrieve"
+justification = "cycle.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "create"
+requires = ["project_id", "name", "owned_by"]
+optional = ["description", "start_date", "end_date", "timezone", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#create"
+justification = "cycle.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "update"
+requires = ["project_id", "cycle_id"]
+optional = ["name", "description", "start_date", "end_date", "owned_by", "timezone", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#update"
+justification = "cycle.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "delete"
+requires = ["project_id", "cycle_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#delete"
+justification = "cycle.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "list_workitems"
+requires = ["project_id", "cycle_id"]
+optional = ["pql", "order_by", "cursor", "per_page", "expand", "fields"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#list_workitems"
+justification = "cycle.list_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "manage_workitems"
+requires = ["project_id", "cycle_id"]
+optional = ["add_ids", "remove_ids"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#manage_workitems"
+justification = "cycle.manage_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "transfer_workitems"
+requires = ["project_id", "cycle_id", "new_cycle_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#transfer_workitems"
+justification = "cycle.transfer_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "complete"
+requires = ["project_id", "cycle_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#complete"
+justification = "cycle.complete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "archive"
+requires = ["project_id", "cycle_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#archive"
+justification = "cycle.archive has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "cycle"
+action = "unarchive"
+requires = ["project_id", "cycle_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/cycle.py#unarchive"
+justification = "cycle.unarchive has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "get_pql_reference"
+source = "plane_mcp/tools/get_pql_reference.py"
+operations = 1
+
+[[operation]]
+tool = "get_pql_reference"
+action = "read"
+requires = []
+optional = ["detail"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/get_pql_reference.py#read"
+justification = "get_pql_reference.read has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "initiative"
+source = "plane_mcp/tools/initiative.py"
+operations = 10
+
+[[operation]]
+tool = "initiative"
+action = "list"
+requires = []
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#list"
+justification = "initiative.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "retrieve"
+requires = ["initiative_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#retrieve"
+justification = "initiative.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "create"
+requires = ["name"]
+optional = ["description_html", "start_date", "end_date", "state", "lead"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#create"
+justification = "initiative.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "update"
+requires = ["initiative_id"]
+optional = ["name", "description_html", "start_date", "end_date", "state", "lead"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#update"
+justification = "initiative.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "delete"
+requires = ["initiative_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#delete"
+justification = "initiative.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "list_projects"
+requires = ["initiative_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#list_projects"
+justification = "initiative.list_projects has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "add_projects"
+requires = ["initiative_id", "project_ids"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#add_projects"
+justification = "initiative.add_projects has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "remove_projects"
+requires = ["initiative_id", "project_ids"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#remove_projects"
+justification = "initiative.remove_projects has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "list_workitems"
+requires = ["initiative_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#list_workitems"
+justification = "initiative.list_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "initiative"
+action = "manage_workitems"
+requires = ["initiative_id"]
+optional = ["add_ids", "remove_ids"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/initiative.py#manage_workitems"
+justification = "initiative.manage_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "intake"
+source = "plane_mcp/tools/intake.py"
+operations = 5
+
+[[operation]]
+tool = "intake"
+action = "list"
+requires = ["project_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/intake.py#list"
+justification = "intake.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "intake"
+action = "retrieve"
+requires = ["project_id", "workitem_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/intake.py#retrieve"
+justification = "intake.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "intake"
+action = "create"
+requires = ["project_id", "name"]
+optional = ["description_html", "priority"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/intake.py#create"
+justification = "intake.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "intake"
+action = "update"
+requires = ["project_id", "workitem_id"]
+optional = ["status", "snoozed_till", "duplicate_to", "source", "source_email"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/intake.py#update"
+justification = "intake.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "intake"
+action = "delete"
+requires = ["project_id", "workitem_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/intake.py#delete"
+justification = "intake.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "label"
+source = "plane_mcp/tools/label.py"
+operations = 5
+
+[[operation]]
+tool = "label"
+action = "list"
+requires = ["project_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/label.py#list"
+justification = "label.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "label"
+action = "retrieve"
+requires = ["project_id", "label_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/label.py#retrieve"
+justification = "label.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "label"
+action = "create"
+requires = ["project_id", "name"]
+optional = ["color", "description", "parent", "sort_order", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/label.py#create"
+justification = "label.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "label"
+action = "update"
+requires = ["project_id", "label_id"]
+optional = ["name", "color", "description", "parent", "sort_order", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/label.py#update"
+justification = "label.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "label"
+action = "delete"
+requires = ["project_id", "label_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/label.py#delete"
+justification = "label.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "member"
+source = "plane_mcp/tools/member.py"
+operations = 9
+
+[[operation]]
+tool = "member"
+action = "me"
+requires = []
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/member.py#me"
+justification = "member.me overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "member"
+action = "list_workspace"
+requires = []
+optional = ["first_name", "last_name", "email", "display_name", "role_slug", "is_active", "is_bot", "cursor", "per_page", "order_by"]
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/member.py#list_workspace"
+justification = "member.list_workspace needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "member"
+action = "list_project"
+requires = ["project_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/member.py#list_project"
+justification = "member.list_project needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "member"
+action = "list_roles"
+requires = []
+optional = ["namespace", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/member.py#list_roles"
+justification = "member.list_roles needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "member"
+action = "retrieve_role"
+requires = ["role_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/member.py#retrieve_role"
+justification = "member.retrieve_role needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "member"
+action = "add_to_project"
+requires = ["project_id", "user_id"]
+optional = ["role_slug"]
+read = false
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/member.py#add_to_project"
+justification = "member.add_to_project needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "member"
+action = "change_project_role"
+requires = ["project_id", "user_id", "role_slug"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/member.py#change_project_role"
+justification = "member.change_project_role needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "member"
+action = "remove_from_project"
+requires = ["project_id", "user_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/member.py#remove_from_project"
+justification = "member.remove_from_project needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "member"
+action = "change_workspace_role"
+requires = ["user_id", "role_slug"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/member.py#change_workspace_role"
+justification = "member.change_workspace_role needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[tool]]
+name = "milestone"
+source = "plane_mcp/tools/milestone.py"
+operations = 7
+
+[[operation]]
+tool = "milestone"
+action = "list"
+requires = ["project_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/milestone.py#list"
+justification = "milestone.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "milestone"
+action = "retrieve"
+requires = ["project_id", "milestone_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/milestone.py#retrieve"
+justification = "milestone.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "milestone"
+action = "create"
+requires = ["project_id", "title"]
+optional = ["target_date", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/milestone.py#create"
+justification = "milestone.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "milestone"
+action = "update"
+requires = ["project_id", "milestone_id"]
+optional = ["title", "target_date", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/milestone.py#update"
+justification = "milestone.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "milestone"
+action = "delete"
+requires = ["project_id", "milestone_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/milestone.py#delete"
+justification = "milestone.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "milestone"
+action = "list_workitems"
+requires = ["project_id", "milestone_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/milestone.py#list_workitems"
+justification = "milestone.list_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "milestone"
+action = "manage_workitems"
+requires = ["project_id", "milestone_id"]
+optional = ["add_ids", "remove_ids"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/milestone.py#manage_workitems"
+justification = "milestone.manage_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "module"
+source = "plane_mcp/tools/module.py"
+operations = 9
+
+[[operation]]
+tool = "module"
+action = "list"
+requires = ["project_id"]
+optional = ["archived", "cursor", "per_page", "order_by"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#list"
+justification = "module.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "module"
+action = "retrieve"
+requires = ["project_id", "module_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#retrieve"
+justification = "module.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "module"
+action = "create"
+requires = ["project_id", "name"]
+optional = ["description", "start_date", "target_date", "status", "lead", "members", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#create"
+justification = "module.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "module"
+action = "update"
+requires = ["project_id", "module_id"]
+optional = ["name", "description", "start_date", "target_date", "status", "lead", "members", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#update"
+justification = "module.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "module"
+action = "delete"
+requires = ["project_id", "module_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#delete"
+justification = "module.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "module"
+action = "list_workitems"
+requires = ["project_id", "module_id"]
+optional = ["pql", "order_by", "cursor", "per_page", "expand", "fields"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#list_workitems"
+justification = "module.list_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "module"
+action = "manage_workitems"
+requires = ["project_id", "module_id"]
+optional = ["add_ids", "remove_ids"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#manage_workitems"
+justification = "module.manage_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "module"
+action = "archive"
+requires = ["project_id", "module_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#archive"
+justification = "module.archive has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "module"
+action = "unarchive"
+requires = ["project_id", "module_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/module.py#unarchive"
+justification = "module.unarchive has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "page"
+source = "plane_mcp/tools/page.py"
+operations = 10
+
+[[operation]]
+tool = "page"
+action = "list"
+requires = []
+optional = ["project_id", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#list"
+justification = "page.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "retrieve"
+requires = ["page_id"]
+optional = ["project_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#retrieve"
+justification = "page.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "create"
+requires = ["name", "description_html"]
+optional = ["project_id", "parent_id", "collection_id", "access", "color", "is_locked", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#create"
+justification = "page.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "update"
+requires = ["page_id"]
+optional = ["project_id", "name", "description_html"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#update"
+justification = "page.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "archive"
+requires = ["page_id"]
+optional = ["project_id", "archive"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#archive"
+justification = "page.archive has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "delete"
+requires = ["page_id"]
+optional = ["project_id"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#delete"
+justification = "page.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "set_collection"
+requires = ["page_id", "collection_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#set_collection"
+justification = "page.set_collection has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "list_workitem_pages"
+requires = ["project_id", "workitem_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#list_workitem_pages"
+justification = "page.list_workitem_pages has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "attach_to_workitem"
+requires = ["project_id", "workitem_id", "page_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#attach_to_workitem"
+justification = "page.attach_to_workitem has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "page"
+action = "detach_from_workitem"
+requires = ["project_id", "workitem_id", "workitem_page_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/page.py#detach_from_workitem"
+justification = "page.detach_from_workitem has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "project"
+source = "plane_mcp/tools/project.py"
+operations = 10
+
+[[operation]]
+tool = "project"
+action = "list"
+requires = []
+optional = ["cursor", "per_page", "order_by"]
+read = true
+destructive = false
+open_world = false
+compatibility = "local"
+owner = "I39"
+evidence = "plane_mcp/tools/project.py#list"
+justification = "project.list reads a board record that local storage already holds. Plane UUIDs and workspace slugs are not the local identity scheme."
+
+[[operation]]
+tool = "project"
+action = "retrieve"
+requires = ["project_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "local"
+owner = "I39"
+evidence = "plane_mcp/tools/project.py#retrieve"
+justification = "project.retrieve reads a board record that local storage already holds. Plane UUIDs and workspace slugs are not the local identity scheme."
+
+[[operation]]
+tool = "project"
+action = "create"
+requires = ["name", "identifier"]
+optional = ["description", "description_html", "project_lead", "default_assignee", "emoji", "cover_image", "timezone", "archive_in", "close_in", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/project.py#create"
+justification = "project.create overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "project"
+action = "update"
+requires = ["project_id"]
+optional = ["name", "description", "description_html", "identifier", "project_lead", "default_assignee", "emoji", "cover_image", "network", "timezone", "archive_in", "close_in", "default_state", "estimate", "is_time_tracking_enabled", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project.py#update"
+justification = "project.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project"
+action = "delete"
+requires = ["project_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project.py#delete"
+justification = "project.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project"
+action = "archive"
+requires = ["project_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project.py#archive"
+justification = "project.archive has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project"
+action = "unarchive"
+requires = ["project_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project.py#unarchive"
+justification = "project.unarchive has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project"
+action = "worklog_summary"
+requires = ["project_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project.py#worklog_summary"
+justification = "project.worklog_summary has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project"
+action = "get_features"
+requires = ["project_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/project.py#get_features"
+justification = "project.get_features needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "project"
+action = "update_features"
+requires = ["project_id"]
+optional = ["modules", "cycles", "views", "pages", "intakes", "workitem_types", "epics", "parallel_cycles", "project_updates", "workflows"]
+read = false
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/project.py#update_features"
+justification = "project.update_features needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[tool]]
+name = "project_estimate"
+source = "plane_mcp/tools/project_estimate.py"
+operations = 9
+
+[[operation]]
+tool = "project_estimate"
+action = "retrieve"
+requires = ["project_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#retrieve"
+justification = "project_estimate.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project_estimate"
+action = "create"
+requires = ["project_id", "name"]
+optional = ["type", "description", "last_used", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#create"
+justification = "project_estimate.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project_estimate"
+action = "update"
+requires = ["project_id"]
+optional = ["name", "description", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#update"
+justification = "project_estimate.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project_estimate"
+action = "delete"
+requires = ["project_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#delete"
+justification = "project_estimate.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project_estimate"
+action = "link"
+requires = ["project_id", "estimate_id"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#link"
+justification = "project_estimate.link has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project_estimate"
+action = "list_points"
+requires = ["project_id", "estimate_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#list_points"
+justification = "project_estimate.list_points has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project_estimate"
+action = "create_points"
+requires = ["project_id", "estimate_id", "points"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#create_points"
+justification = "project_estimate.create_points has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project_estimate"
+action = "update_point"
+requires = ["project_id", "estimate_id", "estimate_point_id"]
+optional = ["value", "key", "description", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#update_point"
+justification = "project_estimate.update_point has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "project_estimate"
+action = "delete_point"
+requires = ["project_id", "estimate_id", "estimate_point_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/project_estimate.py#delete_point"
+justification = "project_estimate.delete_point has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "release"
+source = "plane_mcp/tools/release.py"
+operations = 9
+
+[[operation]]
+tool = "release"
+action = "list"
+requires = []
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#list"
+justification = "release.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release"
+action = "retrieve"
+requires = ["release_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#retrieve"
+justification = "release.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release"
+action = "create"
+requires = ["name"]
+optional = ["description_html", "status", "release_date", "target_date", "tag_id", "lead_id", "is_prerelease", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#create"
+justification = "release.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release"
+action = "update"
+requires = ["release_id"]
+optional = ["name", "description_html", "status", "release_date", "target_date", "tag_id", "lead_id", "is_prerelease"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#update"
+justification = "release.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release"
+action = "delete"
+requires = ["release_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#delete"
+justification = "release.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release"
+action = "get_changelog"
+requires = ["release_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#get_changelog"
+justification = "release.get_changelog has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release"
+action = "update_changelog"
+requires = ["release_id"]
+optional = ["description_html", "description_stripped"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#update_changelog"
+justification = "release.update_changelog has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release"
+action = "list_workitems"
+requires = ["release_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#list_workitems"
+justification = "release.list_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release"
+action = "manage_workitems"
+requires = ["release_id"]
+optional = ["add_ids", "remove_ids"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release.py#manage_workitems"
+justification = "release.manage_workitems has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "release_label"
+source = "plane_mcp/tools/release_label.py"
+operations = 6
+
+[[operation]]
+tool = "release_label"
+action = "list"
+requires = []
+optional = ["release_id", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_label.py#list"
+justification = "release_label.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_label"
+action = "create"
+requires = ["name"]
+optional = ["color", "sort_order"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_label.py#create"
+justification = "release_label.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_label"
+action = "update"
+requires = ["label_id"]
+optional = ["name", "color", "sort_order"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_label.py#update"
+justification = "release_label.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_label"
+action = "delete"
+requires = ["label_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_label.py#delete"
+justification = "release_label.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_label"
+action = "attach"
+requires = ["release_id", "label_ids"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_label.py#attach"
+justification = "release_label.attach has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_label"
+action = "detach"
+requires = ["release_id", "label_ids"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_label.py#detach"
+justification = "release_label.detach has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "release_tag"
+source = "plane_mcp/tools/release_tag.py"
+operations = 5
+
+[[operation]]
+tool = "release_tag"
+action = "list"
+requires = []
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_tag.py#list"
+justification = "release_tag.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_tag"
+action = "retrieve"
+requires = ["tag_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_tag.py#retrieve"
+justification = "release_tag.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_tag"
+action = "create"
+requires = ["version"]
+optional = ["description", "commit_hash", "git_tag"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_tag.py#create"
+justification = "release_tag.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_tag"
+action = "update"
+requires = ["tag_id"]
+optional = ["version", "description", "commit_hash", "git_tag"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_tag.py#update"
+justification = "release_tag.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "release_tag"
+action = "delete"
+requires = ["tag_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/release_tag.py#delete"
+justification = "release_tag.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "state"
+source = "plane_mcp/tools/state.py"
+operations = 5
+
+[[operation]]
+tool = "state"
+action = "list"
+requires = []
+optional = ["project_id", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "local"
+owner = "I39"
+evidence = "plane_mcp/tools/state.py#list"
+justification = "state.list reads a board record that local storage already holds. Plane UUIDs and workspace slugs are not the local identity scheme."
+
+[[operation]]
+tool = "state"
+action = "retrieve"
+requires = ["state_id"]
+optional = ["project_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "local"
+owner = "I39"
+evidence = "plane_mcp/tools/state.py#retrieve"
+justification = "state.retrieve reads a board record that local storage already holds. Plane UUIDs and workspace slugs are not the local identity scheme."
+
+[[operation]]
+tool = "state"
+action = "create"
+requires = ["name", "color"]
+optional = ["project_id", "description", "sequence", "group", "default", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/state.py#create"
+justification = "state.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "state"
+action = "update"
+requires = ["state_id"]
+optional = ["project_id", "name", "color", "description", "sequence", "group", "default"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/state.py#update"
+justification = "state.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "state"
+action = "delete"
+requires = ["state_id"]
+optional = ["project_id"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/state.py#delete"
+justification = "state.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "work_log"
+source = "plane_mcp/tools/work_log.py"
+operations = 4
+
+[[operation]]
+tool = "work_log"
+action = "list"
+requires = ["project_id", "workitem_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/work_log.py#list"
+justification = "work_log.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "work_log"
+action = "create"
+requires = ["project_id", "workitem_id", "duration"]
+optional = ["description"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/work_log.py#create"
+justification = "work_log.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "work_log"
+action = "update"
+requires = ["project_id", "workitem_id", "work_log_id"]
+optional = ["duration", "description"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/work_log.py#update"
+justification = "work_log.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "work_log"
+action = "delete"
+requires = ["project_id", "workitem_id", "work_log_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/work_log.py#delete"
+justification = "work_log.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "workitem"
+source = "plane_mcp/tools/workitem.py"
+operations = 13
+
+[[operation]]
+tool = "workitem"
+action = "list"
+requires = []
+optional = ["project_id", "pql", "order_by", "per_page", "cursor", "expand", "fields", "external_id", "external_source"]
+read = true
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem.py#list"
+justification = "workitem.list overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem"
+action = "list_archived"
+requires = ["project_id"]
+optional = ["pql", "order_by", "per_page", "cursor", "expand", "fields", "external_id", "external_source"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem.py#list_archived"
+justification = "workitem.list_archived has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem"
+action = "retrieve"
+requires = ["project_id", "workitem_id"]
+optional = ["expand", "fields", "external_id", "external_source", "order_by"]
+read = true
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem.py#retrieve"
+justification = "workitem.retrieve overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem"
+action = "retrieve_by_identifier"
+requires = ["workitem_identifier"]
+optional = ["expand", "fields", "external_id", "external_source", "order_by"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem.py#retrieve_by_identifier"
+justification = "workitem.retrieve_by_identifier has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem"
+action = "search"
+requires = ["query"]
+optional = ["expand", "fields", "external_id", "external_source", "order_by"]
+read = true
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem.py#search"
+justification = "workitem.search overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem"
+action = "count"
+requires = []
+optional = ["project_id", "pql", "group_by", "sub_group_by"]
+read = true
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem.py#count"
+justification = "workitem.count overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem"
+action = "create"
+requires = ["project_id", "name"]
+optional = ["assignees", "labels", "type_id", "point", "description_html", "description_stripped", "priority", "start_date", "target_date", "sort_order", "is_draft", "parent", "state", "estimate_point", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem.py#create"
+justification = "workitem.create overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem"
+action = "update"
+requires = ["project_id", "workitem_id"]
+optional = ["name", "assignees", "labels", "type_id", "point", "description_html", "description_stripped", "priority", "start_date", "target_date", "sort_order", "is_draft", "parent", "state", "estimate_point", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem.py#update"
+justification = "workitem.update overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem"
+action = "delete"
+requires = ["project_id", "workitem_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem.py#delete"
+justification = "workitem.delete overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem"
+action = "archive"
+requires = ["project_id", "workitem_id"]
+optional = ["archive"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem.py#archive"
+justification = "workitem.archive has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem"
+action = "manage_assignee"
+requires = ["project_id", "workitem_id"]
+optional = ["add_user_id", "remove_user_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem.py#manage_assignee"
+justification = "workitem.manage_assignee has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem"
+action = "manage_label"
+requires = ["project_id", "workitem_id"]
+optional = ["add_label_id", "remove_label_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem.py#manage_label"
+justification = "workitem.manage_label has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem"
+action = "read_description_image"
+requires = ["project_id", "workitem_id", "asset_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workitem.py#read_description_image"
+justification = "workitem.read_description_image needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[tool]]
+name = "workitem_activity"
+source = "plane_mcp/tools/workitem_activity.py"
+operations = 2
+
+[[operation]]
+tool = "workitem_activity"
+action = "list"
+requires = ["project_id", "workitem_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_activity.py#list"
+justification = "workitem_activity.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_activity"
+action = "retrieve"
+requires = ["project_id", "workitem_id", "activity_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_activity.py#retrieve"
+justification = "workitem_activity.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "workitem_attachment"
+source = "plane_mcp/tools/workitem_attachment.py"
+operations = 5
+
+[[operation]]
+tool = "workitem_attachment"
+action = "list"
+requires = ["project_id", "workitem_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workitem_attachment.py#list"
+justification = "workitem_attachment.list needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "workitem_attachment"
+action = "read"
+requires = ["project_id", "workitem_id", "attachment_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workitem_attachment.py#read"
+justification = "workitem_attachment.read needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "workitem_attachment"
+action = "download_url"
+requires = ["project_id", "workitem_id", "attachment_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workitem_attachment.py#download_url"
+justification = "workitem_attachment.download_url needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "workitem_attachment"
+action = "upload_from_url"
+requires = ["project_id", "workitem_id", "url"]
+optional = ["name"]
+read = false
+destructive = false
+open_world = true
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workitem_attachment.py#upload_from_url"
+justification = "workitem_attachment.upload_from_url needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "workitem_attachment"
+action = "delete"
+requires = ["project_id", "workitem_id", "attachment_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workitem_attachment.py#delete"
+justification = "workitem_attachment.delete needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[tool]]
+name = "workitem_comment"
+source = "plane_mcp/tools/workitem_comment.py"
+operations = 5
+
+[[operation]]
+tool = "workitem_comment"
+action = "list"
+requires = ["project_id", "workitem_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem_comment.py#list"
+justification = "workitem_comment.list overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem_comment"
+action = "retrieve"
+requires = ["project_id", "workitem_id", "comment_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_comment.py#retrieve"
+justification = "workitem_comment.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_comment"
+action = "create"
+requires = ["project_id", "workitem_id", "comment_html"]
+optional = ["access", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "intentionally_different"
+owner = "I39"
+evidence = "plane_mcp/tools/workitem_comment.py#create"
+justification = "workitem_comment.create overlaps a local board action, but Irontomb requires caller-supplied numeric IDs, an explicit actor, and expected_revision, and it does not copy the Plane field set."
+
+[[operation]]
+tool = "workitem_comment"
+action = "update"
+requires = ["project_id", "workitem_id", "comment_id"]
+optional = ["comment_html", "access", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_comment.py#update"
+justification = "workitem_comment.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_comment"
+action = "delete"
+requires = ["project_id", "workitem_id", "comment_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_comment.py#delete"
+justification = "workitem_comment.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "workitem_link"
+source = "plane_mcp/tools/workitem_link.py"
+operations = 5
+
+[[operation]]
+tool = "workitem_link"
+action = "list"
+requires = ["project_id", "workitem_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_link.py#list"
+justification = "workitem_link.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_link"
+action = "retrieve"
+requires = ["project_id", "workitem_id", "link_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_link.py#retrieve"
+justification = "workitem_link.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_link"
+action = "create"
+requires = ["project_id", "workitem_id", "url"]
+optional = ["title"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_link.py#create"
+justification = "workitem_link.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_link"
+action = "update"
+requires = ["project_id", "workitem_id", "link_id"]
+optional = ["url", "title"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_link.py#update"
+justification = "workitem_link.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_link"
+action = "delete"
+requires = ["project_id", "workitem_id", "link_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_link.py#delete"
+justification = "workitem_link.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "workitem_property"
+source = "plane_mcp/tools/workitem_property.py"
+operations = 14
+
+[[operation]]
+tool = "workitem_property"
+action = "list"
+requires = []
+optional = ["project_id", "workitem_type_id", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#list"
+justification = "workitem_property.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "retrieve"
+requires = ["workitem_property_id"]
+optional = ["project_id", "workitem_type_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#retrieve"
+justification = "workitem_property.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "create"
+requires = ["display_name", "property_type"]
+optional = ["project_id", "workitem_type_id", "description", "relation_type", "is_required", "is_multi", "is_active", "default_value", "options", "display_format", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#create"
+justification = "workitem_property.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "update"
+requires = ["workitem_property_id"]
+optional = ["project_id", "workitem_type_id", "display_name", "property_type", "description", "relation_type", "is_required", "is_multi", "is_active", "default_value", "display_format", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#update"
+justification = "workitem_property.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "delete"
+requires = ["workitem_property_id"]
+optional = ["project_id", "workitem_type_id"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#delete"
+justification = "workitem_property.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "manage_type_properties"
+requires = ["workitem_type_id"]
+optional = ["project_id", "attach_ids", "detach_ids"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#manage_type_properties"
+justification = "workitem_property.manage_type_properties has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "list_options"
+requires = ["property_id"]
+optional = ["project_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#list_options"
+justification = "workitem_property.list_options has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "retrieve_option"
+requires = ["property_id", "option_id"]
+optional = ["project_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#retrieve_option"
+justification = "workitem_property.retrieve_option has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "create_option"
+requires = ["property_id", "name"]
+optional = ["project_id", "description", "color", "is_default", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#create_option"
+justification = "workitem_property.create_option has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "update_option"
+requires = ["property_id", "option_id"]
+optional = ["project_id", "name", "description", "color", "is_default", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#update_option"
+justification = "workitem_property.update_option has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "delete_option"
+requires = ["property_id", "option_id"]
+optional = ["project_id"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#delete_option"
+justification = "workitem_property.delete_option has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "get_value"
+requires = ["project_id", "workitem_id", "property_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#get_value"
+justification = "workitem_property.get_value has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "set_value"
+requires = ["project_id", "workitem_id", "property_id"]
+optional = ["value", "description_html", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#set_value"
+justification = "workitem_property.set_value has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_property"
+action = "delete_value"
+requires = ["project_id", "workitem_id", "property_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_property.py#delete_value"
+justification = "workitem_property.delete_value has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "workitem_relation"
+source = "plane_mcp/tools/workitem_relation.py"
+operations = 7
+
+[[operation]]
+tool = "workitem_relation"
+action = "list"
+requires = ["project_id", "workitem_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_relation.py#list"
+justification = "workitem_relation.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_relation"
+action = "create"
+requires = ["project_id", "workitem_id", "workitem_ids"]
+optional = ["relation_type", "relation_definition_id", "relation_definition_label"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_relation.py#create"
+justification = "workitem_relation.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_relation"
+action = "delete"
+requires = ["project_id", "workitem_id", "related_workitem_id"]
+optional = ["is_dependency"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_relation.py#delete"
+justification = "workitem_relation.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_relation"
+action = "list_definitions"
+requires = []
+optional = ["is_default", "is_active"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_relation.py#list_definitions"
+justification = "workitem_relation.list_definitions has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_relation"
+action = "create_definition"
+requires = ["name"]
+optional = ["outward", "inward", "is_active", "color"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_relation.py#create_definition"
+justification = "workitem_relation.create_definition has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_relation"
+action = "update_definition"
+requires = ["definition_id"]
+optional = ["name", "outward", "inward", "is_active", "color"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_relation.py#update_definition"
+justification = "workitem_relation.update_definition has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_relation"
+action = "delete_definition"
+requires = ["definition_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_relation.py#delete_definition"
+justification = "workitem_relation.delete_definition has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "workitem_type"
+source = "plane_mcp/tools/workitem_type.py"
+operations = 7
+
+[[operation]]
+tool = "workitem_type"
+action = "list"
+requires = []
+optional = ["project_id", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_type.py#list"
+justification = "workitem_type.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_type"
+action = "retrieve"
+requires = ["workitem_type_id"]
+optional = ["project_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_type.py#retrieve"
+justification = "workitem_type.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_type"
+action = "resolve"
+requires = ["project_id", "name"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_type.py#resolve"
+justification = "workitem_type.resolve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_type"
+action = "create"
+requires = ["name"]
+optional = ["project_id", "description", "project_ids", "is_active", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_type.py#create"
+justification = "workitem_type.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_type"
+action = "update"
+requires = ["workitem_type_id"]
+optional = ["project_id", "name", "description", "project_ids", "is_active", "external_source", "external_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_type.py#update"
+justification = "workitem_type.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_type"
+action = "delete"
+requires = ["workitem_type_id"]
+optional = ["project_id"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_type.py#delete"
+justification = "workitem_type.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_type"
+action = "import_to_project"
+requires = ["project_id", "workitem_type_ids"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_type.py#import_to_project"
+justification = "workitem_type.import_to_project has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "workspace"
+source = "plane_mcp/tools/workspace.py"
+operations = 3
+
+[[operation]]
+tool = "workspace"
+action = "retrieve"
+requires = []
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workspace.py#retrieve"
+justification = "workspace.retrieve needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "workspace"
+action = "get_features"
+requires = []
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workspace.py#get_features"
+justification = "workspace.get_features needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[operation]]
+tool = "workspace"
+action = "update_features"
+requires = []
+optional = ["project_grouping", "initiatives", "teams", "customers", "wiki", "pi"]
+read = false
+destructive = false
+open_world = false
+compatibility = "service-only"
+owner = "I40"
+evidence = "plane_mcp/tools/workspace.py#update_features"
+justification = "workspace.update_features needs hosted identity, asset storage, or a remote fetch. Local stdio must not advertise it before the HTTP MCP service exists."
+
+[[tool]]
+name = "template"
+source = "plane_mcp/tools/template.py"
+operations = 4
+
+[[operation]]
+tool = "template"
+action = "list"
+requires = ["kind"]
+optional = ["project_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/template.py#list"
+justification = "template.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "template"
+action = "create"
+requires = ["kind", "name", "template_data"]
+optional = ["project_id", "description"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/template.py#create"
+justification = "template.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "template"
+action = "update"
+requires = ["kind", "template_id"]
+optional = ["project_id", "name", "description", "template_data"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/template.py#update"
+justification = "template.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "template"
+action = "delete"
+requires = ["kind", "template_id"]
+optional = ["project_id"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/template.py#delete"
+justification = "template.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "collection"
+source = "plane_mcp/tools/collection.py"
+operations = 13
+
+[[operation]]
+tool = "collection"
+action = "list"
+requires = []
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#list"
+justification = "collection.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "retrieve"
+requires = ["collection_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#retrieve"
+justification = "collection.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "create"
+requires = ["name"]
+optional = ["access"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#create"
+justification = "collection.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "update"
+requires = ["collection_id"]
+optional = ["name", "sort_order"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#update"
+justification = "collection.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "delete"
+requires = ["collection_id"]
+optional = ["archive_pages"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#delete"
+justification = "collection.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "list_pages"
+requires = ["collection_id"]
+optional = ["search", "parent_id", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#list_pages"
+justification = "collection.list_pages has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "search_pages"
+requires = ["collection_id"]
+optional = ["search"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#search_pages"
+justification = "collection.search_pages has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "add_pages"
+requires = ["collection_id", "page_ids"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#add_pages"
+justification = "collection.add_pages has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "remove_page"
+requires = ["collection_id", "page_collection_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#remove_page"
+justification = "collection.remove_page has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "list_members"
+requires = ["collection_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#list_members"
+justification = "collection.list_members has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "add_member"
+requires = ["collection_id", "user_id", "member_access"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#add_member"
+justification = "collection.add_member has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "update_member"
+requires = ["collection_id", "collection_member_id", "member_access"]
+optional = []
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#update_member"
+justification = "collection.update_member has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "collection"
+action = "remove_member"
+requires = ["collection_id", "collection_member_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/collection.py#remove_member"
+justification = "collection.remove_member has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "dashboard"
+source = "plane_mcp/tools/dashboard.py"
+operations = 14
+
+[[operation]]
+tool = "dashboard"
+action = "list"
+requires = []
+optional = ["search", "cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#list"
+justification = "dashboard.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "retrieve"
+requires = ["dashboard_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#retrieve"
+justification = "dashboard.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "create"
+requires = ["name"]
+optional = ["access", "project_ids", "pql"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#create"
+justification = "dashboard.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "update"
+requires = ["dashboard_id"]
+optional = ["name", "access", "project_ids", "pql"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#update"
+justification = "dashboard.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "delete"
+requires = ["dashboard_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#delete"
+justification = "dashboard.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "copy"
+requires = ["dashboard_id"]
+optional = ["name"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#copy"
+justification = "dashboard.copy has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "list_widget_types"
+requires = []
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#list_widget_types"
+justification = "dashboard.list_widget_types has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "list_widgets"
+requires = ["dashboard_id"]
+optional = ["cursor", "per_page"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#list_widgets"
+justification = "dashboard.list_widgets has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "retrieve_widget"
+requires = ["dashboard_id", "widget_id"]
+optional = []
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#retrieve_widget"
+justification = "dashboard.retrieve_widget has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "create_widget"
+requires = ["dashboard_id", "name", "chart_type", "chart_model"]
+optional = ["x_axis_property", "x_axis_date_grouping", "y_axis_metric", "group_by", "config", "pql", "width", "height", "x_axis_coord", "y_axis_coord"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#create_widget"
+justification = "dashboard.create_widget has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "update_widget"
+requires = ["dashboard_id", "widget_id"]
+optional = ["name", "chart_type", "chart_model", "x_axis_property", "x_axis_date_grouping", "y_axis_metric", "group_by", "config", "pql", "width", "height", "x_axis_coord", "y_axis_coord", "clear"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#update_widget"
+justification = "dashboard.update_widget has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "delete_widget"
+requires = ["dashboard_id", "widget_id"]
+optional = []
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#delete_widget"
+justification = "dashboard.delete_widget has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "get_chart"
+requires = ["dashboard_id", "widget_id"]
+optional = ["page", "column_page", "row_ids"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#get_chart"
+justification = "dashboard.get_chart has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "dashboard"
+action = "get_charts"
+requires = ["dashboard_id"]
+optional = ["widget_ids"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/dashboard.py#get_charts"
+justification = "dashboard.get_charts has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "view"
+source = "plane_mcp/tools/view.py"
+operations = 5
+
+[[operation]]
+tool = "view"
+action = "list"
+requires = []
+optional = ["project_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/view.py#list"
+justification = "view.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "view"
+action = "retrieve"
+requires = ["view_id"]
+optional = ["project_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/view.py#retrieve"
+justification = "view.retrieve has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "view"
+action = "create"
+requires = ["name"]
+optional = ["project_id", "description", "pql", "access"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/view.py#create"
+justification = "view.create has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "view"
+action = "update"
+requires = ["view_id"]
+optional = ["project_id", "name", "description", "pql", "access"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/view.py#update"
+justification = "view.update has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "view"
+action = "delete"
+requires = ["view_id"]
+optional = ["project_id"]
+read = false
+destructive = true
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/view.py#delete"
+justification = "view.delete has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[tool]]
+name = "workitem_subscriber"
+source = "plane_mcp/tools/workitem_subscriber.py"
+operations = 2
+
+[[operation]]
+tool = "workitem_subscriber"
+action = "list"
+requires = []
+optional = ["workitem_identifier", "project_id", "workitem_id"]
+read = true
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_subscriber.py#list"
+justification = "workitem_subscriber.list has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[operation]]
+tool = "workitem_subscriber"
+action = "manage"
+requires = []
+optional = ["workitem_identifier", "project_id", "workitem_id", "add_user_id", "remove_user_id"]
+read = false
+destructive = false
+open_world = false
+compatibility = "unsupported"
+owner = "I38"
+evidence = "plane_mcp/tools/workitem_subscriber.py#manage"
+justification = "workitem_subscriber.manage has no Irontomb core model. The row is inventory only and must not be advertised as a finished operation."
+
+[[alias]]
+name = "attach_page_to_work_item"
+tool = "page"
+action = "attach_to_workitem"
+
+[[alias]]
+name = "complete_cycle"
+tool = "cycle"
+action = "complete"
+
+[[alias]]
+name = "count_work_items"
+tool = "workitem"
+action = "count"
+
+[[alias]]
+name = "create_customer"
+tool = "customer"
+action = "create"
+
+[[alias]]
+name = "create_customer_property"
+tool = "customer_property"
+action = "create"
+
+[[alias]]
+name = "create_customer_request"
+tool = "customer_request"
+action = "create"
+
+[[alias]]
+name = "create_cycle"
+tool = "cycle"
+action = "create"
+
+[[alias]]
+name = "create_initiative"
+tool = "initiative"
+action = "create"
+
+[[alias]]
+name = "create_intake_work_item"
+tool = "intake"
+action = "create"
+
+[[alias]]
+name = "create_label"
+tool = "label"
+action = "create"
+
+[[alias]]
+name = "create_milestone"
+tool = "milestone"
+action = "create"
+
+[[alias]]
+name = "create_module"
+tool = "module"
+action = "create"
+
+[[alias]]
+name = "create_page"
+tool = "page"
+action = "create"
+
+[[alias]]
+name = "create_project"
+tool = "project"
+action = "create"
+
+[[alias]]
+name = "create_project_estimate"
+tool = "project_estimate"
+action = "create"
+
+[[alias]]
+name = "create_project_estimate_points"
+tool = "project_estimate"
+action = "create_points"
+
+[[alias]]
+name = "create_release"
+tool = "release"
+action = "create"
+
+[[alias]]
+name = "create_release_label"
+tool = "release_label"
+action = "create"
+
+[[alias]]
+name = "create_release_tag"
+tool = "release_tag"
+action = "create"
+
+[[alias]]
+name = "create_state"
+tool = "state"
+action = "create"
+
+[[alias]]
+name = "create_work_item"
+tool = "workitem"
+action = "create"
+
+[[alias]]
+name = "create_work_item_comment"
+tool = "workitem_comment"
+action = "create"
+
+[[alias]]
+name = "create_work_item_link"
+tool = "workitem_link"
+action = "create"
+
+[[alias]]
+name = "create_work_item_property"
+tool = "workitem_property"
+action = "create"
+
+[[alias]]
+name = "create_work_item_property_option"
+tool = "workitem_property"
+action = "create_option"
+
+[[alias]]
+name = "create_work_item_relation"
+tool = "workitem_relation"
+action = "create"
+
+[[alias]]
+name = "create_work_item_relation_definition"
+tool = "workitem_relation"
+action = "create_definition"
+
+[[alias]]
+name = "create_work_item_type"
+tool = "workitem_type"
+action = "create"
+
+[[alias]]
+name = "create_work_log"
+tool = "work_log"
+action = "create"
+
+[[alias]]
+name = "delete_customer"
+tool = "customer"
+action = "delete"
+
+[[alias]]
+name = "delete_customer_property"
+tool = "customer_property"
+action = "delete"
+
+[[alias]]
+name = "delete_customer_request"
+tool = "customer_request"
+action = "delete"
+
+[[alias]]
+name = "delete_cycle"
+tool = "cycle"
+action = "delete"
+
+[[alias]]
+name = "delete_initiative"
+tool = "initiative"
+action = "delete"
+
+[[alias]]
+name = "delete_intake_work_item"
+tool = "intake"
+action = "delete"
+
+[[alias]]
+name = "delete_label"
+tool = "label"
+action = "delete"
+
+[[alias]]
+name = "delete_milestone"
+tool = "milestone"
+action = "delete"
+
+[[alias]]
+name = "delete_module"
+tool = "module"
+action = "delete"
+
+[[alias]]
+name = "delete_project"
+tool = "project"
+action = "delete"
+
+[[alias]]
+name = "delete_project_estimate"
+tool = "project_estimate"
+action = "delete"
+
+[[alias]]
+name = "delete_project_estimate_point"
+tool = "project_estimate"
+action = "delete_point"
+
+[[alias]]
+name = "delete_release"
+tool = "release"
+action = "delete"
+
+[[alias]]
+name = "delete_release_label"
+tool = "release_label"
+action = "delete"
+
+[[alias]]
+name = "delete_release_tag"
+tool = "release_tag"
+action = "delete"
+
+[[alias]]
+name = "delete_state"
+tool = "state"
+action = "delete"
+
+[[alias]]
+name = "delete_work_item"
+tool = "workitem"
+action = "delete"
+
+[[alias]]
+name = "delete_work_item_attachment"
+tool = "workitem_attachment"
+action = "delete"
+
+[[alias]]
+name = "delete_work_item_comment"
+tool = "workitem_comment"
+action = "delete"
+
+[[alias]]
+name = "delete_work_item_link"
+tool = "workitem_link"
+action = "delete"
+
+[[alias]]
+name = "delete_work_item_property"
+tool = "workitem_property"
+action = "delete"
+
+[[alias]]
+name = "delete_work_item_property_option"
+tool = "workitem_property"
+action = "delete_option"
+
+[[alias]]
+name = "delete_work_item_property_value"
+tool = "workitem_property"
+action = "delete_value"
+
+[[alias]]
+name = "delete_work_item_relation_definition"
+tool = "workitem_relation"
+action = "delete_definition"
+
+[[alias]]
+name = "delete_work_item_type"
+tool = "workitem_type"
+action = "delete"
+
+[[alias]]
+name = "delete_work_log"
+tool = "work_log"
+action = "delete"
+
+[[alias]]
+name = "detach_page_from_work_item"
+tool = "page"
+action = "detach_from_workitem"
+
+[[alias]]
+name = "get_customer_property_values"
+tool = "customer_property"
+action = "get_values"
+
+[[alias]]
+name = "get_features"
+tool = "workspace"
+action = "get_features"
+
+[[alias]]
+name = "get_me"
+tool = "member"
+action = "me"
+
+[[alias]]
+name = "get_project_estimate"
+tool = "project_estimate"
+action = "retrieve"
+
+[[alias]]
+name = "get_project_members"
+tool = "member"
+action = "list_project"
+
+[[alias]]
+name = "get_project_worklog_summary"
+tool = "project"
+action = "worklog_summary"
+
+[[alias]]
+name = "get_release_changelog"
+tool = "release"
+action = "get_changelog"
+
+[[alias]]
+name = "get_work_item_attachment_download_url"
+tool = "workitem_attachment"
+action = "download_url"
+
+[[alias]]
+name = "get_work_item_property_value"
+tool = "workitem_property"
+action = "get_value"
+
+[[alias]]
+name = "get_workspace_members"
+tool = "member"
+action = "list_workspace"
+
+[[alias]]
+name = "import_work_item_types_to_project"
+tool = "workitem_type"
+action = "import_to_project"
+
+[[alias]]
+name = "link_estimate_to_project"
+tool = "project_estimate"
+action = "link"
+
+[[alias]]
+name = "list_archived_work_items"
+tool = "workitem"
+action = "list_archived"
+
+[[alias]]
+name = "list_customer_properties"
+tool = "customer_property"
+action = "list"
+
+[[alias]]
+name = "list_customer_requests"
+tool = "customer_request"
+action = "list"
+
+[[alias]]
+name = "list_customer_work_items"
+tool = "customer"
+action = "list_workitems"
+
+[[alias]]
+name = "list_customers"
+tool = "customer"
+action = "list"
+
+[[alias]]
+name = "list_cycle_work_items"
+tool = "cycle"
+action = "list_workitems"
+
+[[alias]]
+name = "list_cycles"
+tool = "cycle"
+action = "list"
+
+[[alias]]
+name = "list_initiative_projects"
+tool = "initiative"
+action = "list_projects"
+
+[[alias]]
+name = "list_initiatives"
+tool = "initiative"
+action = "list"
+
+[[alias]]
+name = "list_intake_work_items"
+tool = "intake"
+action = "list"
+
+[[alias]]
+name = "list_labels"
+tool = "label"
+action = "list"
+
+[[alias]]
+name = "list_milestone_work_items"
+tool = "milestone"
+action = "list_workitems"
+
+[[alias]]
+name = "list_milestones"
+tool = "milestone"
+action = "list"
+
+[[alias]]
+name = "list_module_work_items"
+tool = "module"
+action = "list_workitems"
+
+[[alias]]
+name = "list_modules"
+tool = "module"
+action = "list"
+
+[[alias]]
+name = "list_pages"
+tool = "page"
+action = "list"
+
+[[alias]]
+name = "list_project_estimate_points"
+tool = "project_estimate"
+action = "list_points"
+
+[[alias]]
+name = "list_projects"
+tool = "project"
+action = "list"
+
+[[alias]]
+name = "list_release_labels"
+tool = "release_label"
+action = "list"
+
+[[alias]]
+name = "list_release_tags"
+tool = "release_tag"
+action = "list"
+
+[[alias]]
+name = "list_release_work_items"
+tool = "release"
+action = "list_workitems"
+
+[[alias]]
+name = "list_releases"
+tool = "release"
+action = "list"
+
+[[alias]]
+name = "list_roles"
+tool = "member"
+action = "list_roles"
+
+[[alias]]
+name = "list_states"
+tool = "state"
+action = "list"
+
+[[alias]]
+name = "list_work_item_activities"
+tool = "workitem_activity"
+action = "list"
+
+[[alias]]
+name = "list_work_item_attachments"
+tool = "workitem_attachment"
+action = "list"
+
+[[alias]]
+name = "list_work_item_comments"
+tool = "workitem_comment"
+action = "list"
+
+[[alias]]
+name = "list_work_item_links"
+tool = "workitem_link"
+action = "list"
+
+[[alias]]
+name = "list_work_item_pages"
+tool = "page"
+action = "list_workitem_pages"
+
+[[alias]]
+name = "list_work_item_properties"
+tool = "workitem_property"
+action = "list"
+
+[[alias]]
+name = "list_work_item_property_options"
+tool = "workitem_property"
+action = "list_options"
+
+[[alias]]
+name = "list_work_item_relation_definitions"
+tool = "workitem_relation"
+action = "list_definitions"
+
+[[alias]]
+name = "list_work_item_relations"
+tool = "workitem_relation"
+action = "list"
+
+[[alias]]
+name = "list_work_item_types"
+tool = "workitem_type"
+action = "list"
+
+[[alias]]
+name = "list_work_items"
+tool = "workitem"
+action = "list"
+
+[[alias]]
+name = "list_work_logs"
+tool = "work_log"
+action = "list"
+
+[[alias]]
+name = "manage_cycle_work_items"
+tool = "cycle"
+action = "manage_workitems"
+
+[[alias]]
+name = "manage_milestone_work_items"
+tool = "milestone"
+action = "manage_workitems"
+
+[[alias]]
+name = "manage_module_work_items"
+tool = "module"
+action = "manage_workitems"
+
+[[alias]]
+name = "manage_work_item_archive"
+tool = "workitem"
+action = "archive"
+
+[[alias]]
+name = "manage_work_item_assignee"
+tool = "workitem"
+action = "manage_assignee"
+
+[[alias]]
+name = "manage_work_item_label"
+tool = "workitem"
+action = "manage_label"
+
+[[alias]]
+name = "manage_work_item_type_properties"
+tool = "workitem_property"
+action = "manage_type_properties"
+
+[[alias]]
+name = "read_work_item_attachment"
+tool = "workitem_attachment"
+action = "read"
+
+[[alias]]
+name = "remove_work_item_relation"
+tool = "workitem_relation"
+action = "delete"
+
+[[alias]]
+name = "resolve_work_item_type"
+tool = "workitem_type"
+action = "resolve"
+
+[[alias]]
+name = "retrieve_customer"
+tool = "customer"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_customer_property"
+tool = "customer_property"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_customer_request"
+tool = "customer_request"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_cycle"
+tool = "cycle"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_initiative"
+tool = "initiative"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_intake_work_item"
+tool = "intake"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_label"
+tool = "label"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_milestone"
+tool = "milestone"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_module"
+tool = "module"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_page"
+tool = "page"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_project"
+tool = "project"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_release"
+tool = "release"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_release_tag"
+tool = "release_tag"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_role"
+tool = "member"
+action = "retrieve_role"
+
+[[alias]]
+name = "retrieve_state"
+tool = "state"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_work_item"
+tool = "workitem"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_work_item_activity"
+tool = "workitem_activity"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_work_item_by_identifier"
+tool = "workitem"
+action = "retrieve_by_identifier"
+
+[[alias]]
+name = "retrieve_work_item_comment"
+tool = "workitem_comment"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_work_item_link"
+tool = "workitem_link"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_work_item_property"
+tool = "workitem_property"
+action = "retrieve"
+
+[[alias]]
+name = "retrieve_work_item_property_option"
+tool = "workitem_property"
+action = "retrieve_option"
+
+[[alias]]
+name = "retrieve_work_item_type"
+tool = "workitem_type"
+action = "retrieve"
+
+[[alias]]
+name = "search_work_items"
+tool = "workitem"
+action = "search"
+
+[[alias]]
+name = "set_customer_property_values"
+tool = "customer_property"
+action = "set_values"
+
+[[alias]]
+name = "set_work_item_property_value"
+tool = "workitem_property"
+action = "set_value"
+
+[[alias]]
+name = "transfer_cycle_work_items"
+tool = "cycle"
+action = "transfer_workitems"
+
+[[alias]]
+name = "update_customer"
+tool = "customer"
+action = "update"
+
+[[alias]]
+name = "update_customer_property"
+tool = "customer_property"
+action = "update"
+
+[[alias]]
+name = "update_customer_request"
+tool = "customer_request"
+action = "update"
+
+[[alias]]
+name = "update_cycle"
+tool = "cycle"
+action = "update"
+
+[[alias]]
+name = "update_initiative"
+tool = "initiative"
+action = "update"
+
+[[alias]]
+name = "update_intake_work_item"
+tool = "intake"
+action = "update"
+
+[[alias]]
+name = "update_label"
+tool = "label"
+action = "update"
+
+[[alias]]
+name = "update_milestone"
+tool = "milestone"
+action = "update"
+
+[[alias]]
+name = "update_module"
+tool = "module"
+action = "update"
+
+[[alias]]
+name = "update_project"
+tool = "project"
+action = "update"
+
+[[alias]]
+name = "update_project_estimate"
+tool = "project_estimate"
+action = "update"
+
+[[alias]]
+name = "update_project_estimate_point"
+tool = "project_estimate"
+action = "update_point"
+
+[[alias]]
+name = "update_project_features"
+tool = "project"
+action = "update_features"
+
+[[alias]]
+name = "update_release"
+tool = "release"
+action = "update"
+
+[[alias]]
+name = "update_release_changelog"
+tool = "release"
+action = "update_changelog"
+
+[[alias]]
+name = "update_release_label"
+tool = "release_label"
+action = "update"
+
+[[alias]]
+name = "update_release_tag"
+tool = "release_tag"
+action = "update"
+
+[[alias]]
+name = "update_state"
+tool = "state"
+action = "update"
+
+[[alias]]
+name = "update_work_item"
+tool = "workitem"
+action = "update"
+
+[[alias]]
+name = "update_work_item_comment"
+tool = "workitem_comment"
+action = "update"
+
+[[alias]]
+name = "update_work_item_link"
+tool = "workitem_link"
+action = "update"
+
+[[alias]]
+name = "update_work_item_property"
+tool = "workitem_property"
+action = "update"
+
+[[alias]]
+name = "update_work_item_property_option"
+tool = "workitem_property"
+action = "update_option"
+
+[[alias]]
+name = "update_work_item_relation_definition"
+tool = "workitem_relation"
+action = "update_definition"
+
+[[alias]]
+name = "update_work_item_type"
+tool = "workitem_type"
+action = "update"
+
+[[alias]]
+name = "update_work_log"
+tool = "work_log"
+action = "update"
+
+[[alias]]
+name = "update_workspace_features"
+tool = "workspace"
+action = "update_features"
+
+[[alias]]
+name = "upload_work_item_attachment_from_url"
+tool = "workitem_attachment"
+action = "upload_from_url"
+
+[[unmapped]]
+name = "manage_customer_work_items"
+reason = "took action='link'|'unlink', which collides with the dispatch key: use manage_workitems with link_ids or unlink_ids"
+
+[[unmapped]]
+name = "manage_cycle_archive"
+reason = "took archive=bool, which spans two actions: use archive or unarchive"
+
+[[unmapped]]
+name = "manage_initiative_projects"
+reason = "took action='add'|'remove', which collides with the dispatch key: use add_projects or remove_projects"
+
+[[unmapped]]
+name = "manage_module_archive"
+reason = "took archive=bool, which spans two actions: use archive or unarchive"
+
+[[unmapped]]
+name = "manage_project_archive"
+reason = "took archive=bool, which spans two actions: use archive or unarchive"
+
+[[unmapped]]
+name = "manage_release_labels"
+reason = "took action='attach'|'detach', which collides with the dispatch key: use attach or detach"
+
+[[unmapped]]
+name = "manage_release_work_items"
+reason = "took action='add'|'remove', which collides with the dispatch key: use manage_workitems with add_ids or remove_ids"
+
+[[retained]]
+name = "get_pql_reference"
+tool = "get_pql_reference"
+action = "read"
+
