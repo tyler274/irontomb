@@ -1,4 +1,6 @@
 const root = self.registration.scope;
+const installedUrl = `${root}__irontomb_installed`;
+const metaName = `meta-irontomb:${root}`;
 
 function assetUrls(html) {
   return Array.from(
@@ -11,7 +13,19 @@ function cacheName(assets) {
   return `irontomb:${root}:${assets.join('|')}`;
 }
 
+async function installedName() {
+  const meta = await caches.open(metaName);
+  const mark = await meta.match(installedUrl);
+  if (!mark) return null;
+  const name = await mark.text();
+  if (!name.startsWith(`irontomb:${root}:`) || !(await caches.keys()).includes(name)) return null;
+  const cache = await caches.open(name);
+  return await cache.match(root) ? name : null;
+}
+
 async function activeCache() {
+  const name = await installedName();
+  if (name) return caches.open(name);
   const keys = await caches.keys();
   for (const key of keys) {
     if (!key.startsWith(`irontomb:${root}:`)) continue;
@@ -26,17 +40,20 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   if (!response.ok) throw new Error('Board unavailable');
   const html = await response.clone().text();
   const assets = [...new Set(assetUrls(html))];
-  const cache = await caches.open(cacheName(assets));
+  const name = cacheName(assets);
+  const cache = await caches.open(name);
   await cache.addAll(assets);
   await cache.put(root, response);
+  const meta = await caches.open(metaName);
+  await meta.put(installedUrl, new Response(name));
   await self.skipWaiting();
 })()));
 
 self.addEventListener('activate', event => event.waitUntil((async () => {
-  const keys = await caches.keys();
-  const live = [];
-  for (const key of keys) {
+  const keep = await installedName();
+  for (const key of await caches.keys()) {
     if (!key.startsWith('irontomb:')) continue;
+    if (keep && key === keep) continue;
     const cache = await caches.open(key);
     const cached = await cache.match(root);
     if (!cached) {
@@ -44,12 +61,9 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
       continue;
     }
     const assets = [...new Set(assetUrls(await cached.text()))];
-    if (key === cacheName(assets) && key.startsWith(`irontomb:${root}:`)) live.push(key);
-    else await caches.delete(key);
-  }
-  if (live.length > 1) {
-    live.sort();
-    await Promise.all(live.slice(0, -1).map(key => caches.delete(key)));
+    if (keep || key !== cacheName(assets) || !key.startsWith(`irontomb:${root}:`)) {
+      await caches.delete(key);
+    }
   }
   await self.clients.claim();
 })()));

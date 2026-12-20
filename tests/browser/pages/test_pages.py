@@ -55,6 +55,7 @@ class PagesCache:
     def __init__(self, scope=PREFIX):
         self.scope = f"https://example.test{scope}"
         self.stores = {}
+        self.installed = None
 
     def name_for(self, html):
         assets = sorted(set(asset_urls(html, self.scope)))
@@ -70,24 +71,36 @@ class PagesCache:
                 raise AssertionError(f"missing cached asset {filename}")
             cache[url] = files[filename]
         self.stores[name] = cache
+        self.installed = name
+        return name
+
+    def installed_name(self):
+        name = self.installed
+        if not name or not name.startswith(f"irontomb:{self.scope}:"):
+            return None
+        cache = self.stores.get(name)
+        if cache is None or self.scope not in cache:
+            return None
         return name
 
     def activate(self):
-        live = []
+        keep = self.installed_name()
         for key, cache in list(self.stores.items()):
             if not key.startswith("irontomb:"):
                 continue
+            if keep and key == keep:
+                continue
             html = cache.get(self.scope)
-            if html is None or key != self.name_for(html) or not key.startswith(f"irontomb:{self.scope}:"):
+            if html is None:
                 del self.stores[key]
                 continue
-            live.append(key)
-        if len(live) > 1:
-            live.sort()
-            for key in live[:-1]:
+            if keep or key != self.name_for(html) or not key.startswith(f"irontomb:{self.scope}:"):
                 del self.stores[key]
 
     def current(self):
+        name = self.installed_name()
+        if name:
+            return self.stores[name]
         for key, cache in self.stores.items():
             if key.startswith(f"irontomb:{self.scope}:") and self.scope in cache:
                 return cache
@@ -197,6 +210,37 @@ class PagesBoardTests(unittest.TestCase):
         self.assertIn("web/dist/404.html", workflow)
         self.assertIn("publish", workflow)
         self.assertIn("default: false", workflow)
+
+    def test_asset_upgrade_keeps_lower_sorting_fingerprint(self):
+        cache = PagesCache()
+        first = cache.install(self.html, self.files)
+        css = next(name for name in self.files if name.endswith(".css"))
+        next_css = "style-0000000000000000.css"
+        self.assertLess(next_css, css)
+        upgraded_html = self.html.replace(css, next_css)
+        upgraded_files = dict(self.files)
+        upgraded_files[next_css] = b"earlier"
+        second = cache.install(upgraded_html, upgraded_files)
+        self.assertNotEqual(first, second)
+        self.assertLess(second, first)
+        cache.activate()
+        self.assertNotIn(first, cache.stores)
+        self.assertEqual(list(cache.stores), [second])
+        nested = f"https://example.test{PREFIX}issues/IT-40"
+
+        def offline(url, mode):
+            raise AssertionError(url)
+
+        shell = cache.fetch(nested, "navigate", False, offline)
+        self.assertEqual(shell, upgraded_html)
+        self.assertIn(next_css, shell)
+        self.assertNotIn(css, shell)
+        self.assertEqual(
+            cache.fetch(f"https://example.test{PREFIX}{next_css}", "cors", False, offline),
+            b"earlier",
+        )
+        with self.assertRaises(FileNotFoundError):
+            cache.fetch(f"https://example.test{PREFIX}{css}", "cors", False, offline)
 
     def test_offline_reopen_export_and_desktop_restore(self):
         legacy = {
