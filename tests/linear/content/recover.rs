@@ -289,6 +289,103 @@ fn content_unsupported_fields_are_reported() {
 }
 
 #[test]
+fn content_failed_view_listing_is_failed_retrieval() {
+    let mut store = ContentStore::new();
+    apply_fixture(&mut store);
+    let before_views = store.views.clone();
+    store
+        .apply_json(
+            r#"{
+              "comments":{"status":"ok","items":[]},
+              "documents":{"status":"ok","items":[]},
+              "views":{
+                "general":{"status":"failed"},
+                "scoped":{"status":"failed"},
+                "archived":{"status":"failed"}
+              },
+              "assets":{"status":"ok","items":[]}
+            }"#,
+        )
+        .unwrap();
+    assert_eq!(store.views, before_views);
+    assert_eq!(store.views_general_status, CollectionStatus::Failed);
+    assert_eq!(store.views_scoped_status, CollectionStatus::Failed);
+    assert_eq!(store.views_archived_status, CollectionStatus::Failed);
+    for scope in ["views_general", "views_scoped", "views_archived"] {
+        assert!(
+            store
+                .failed_retrieval
+                .iter()
+                .any(|row| { row.source_id == scope && row.reason == RetrievalStatus::Failed }),
+            "failed view listing {scope} must be reported as failed retrieval"
+        );
+        assert!(
+            !store.unavailable.iter().any(|row| row.scope == scope),
+            "failed view listing {scope} must not be reported as unavailable"
+        );
+    }
+}
+
+#[test]
+fn content_omitted_views_do_not_clear_unavailable_scope() {
+    let mut store = ContentStore::new();
+    apply_fixture(&mut store);
+    assert_eq!(store.views_archived_status, CollectionStatus::Unavailable);
+    assert!(
+        store
+            .unavailable
+            .iter()
+            .any(|row| row.scope == "views_archived")
+    );
+    let before_views = store.views.clone();
+    store
+        .apply_json(r#"{"comments":{"status":"ok","items":[]}}"#)
+        .unwrap();
+    assert_eq!(store.views, before_views);
+    assert_eq!(store.views_archived_status, CollectionStatus::Unavailable);
+    assert!(
+        store
+            .unavailable
+            .iter()
+            .any(|row| row.scope == "views_archived")
+    );
+    assert_eq!(store.views_general_status, CollectionStatus::Ok);
+    assert_eq!(store.views_scoped_status, CollectionStatus::Ok);
+    assert!(store.views.contains_key(VIEW));
+}
+
+#[test]
+fn content_missing_scoped_views_are_not_empty_ok() {
+    let mut store = ContentStore::new();
+    store
+        .apply_json(
+            r#"{
+              "views":{
+                "general":{"status":"ok","items":[]},
+                "archived":{"status":"unavailable"}
+              }
+            }"#,
+        )
+        .unwrap();
+    assert_eq!(store.views_general_status, CollectionStatus::Ok);
+    assert!(
+        store
+            .views
+            .values()
+            .all(|view| view.scope != ViewScope::General)
+    );
+    assert_eq!(store.views_scoped_status, CollectionStatus::Unavailable);
+    assert_ne!(store.views_scoped_status, CollectionStatus::Ok);
+    assert!(
+        store
+            .unavailable
+            .iter()
+            .any(|row| row.scope == "views_scoped")
+    );
+    assert_eq!(store.views_archived_status, CollectionStatus::Unavailable);
+}
+
+#[test]
 fn content_later_ok_retrieval_keeps_local_id() {
     let mut store = ContentStore::new();
     apply_fixture(&mut store);

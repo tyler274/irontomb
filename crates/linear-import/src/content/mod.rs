@@ -317,9 +317,9 @@ impl ContentStore {
             assets: BTreeMap::new(),
             comments_status: CollectionStatus::Ok,
             documents_status: CollectionStatus::Ok,
-            views_general_status: CollectionStatus::Ok,
-            views_scoped_status: CollectionStatus::Ok,
-            views_archived_status: CollectionStatus::Ok,
+            views_general_status: CollectionStatus::Unavailable,
+            views_scoped_status: CollectionStatus::Unavailable,
+            views_archived_status: CollectionStatus::Unavailable,
             assets_status: CollectionStatus::Ok,
             dangling: Vec::new(),
             unsupported: Vec::new(),
@@ -346,13 +346,13 @@ impl ContentStore {
     /// Failure leaves `self` unchanged. Unavailable scopes and failed
     /// retrieval are recorded; they are not treated as empty collections.
     pub fn apply(&mut self, observation: &Observation) -> Result<(), Error> {
-        let parsed = ParsedObservation::parse(observation, Vec::new())?;
+        let parsed = ParsedObservation::parse(observation, Vec::new(), ViewPresence::all())?;
         self.commit(parsed)
     }
 
     pub fn apply_json(&mut self, text: &str) -> Result<(), Error> {
-        let (observation, unsupported) = parse_observation_json(text)?;
-        let parsed = ParsedObservation::parse(&observation, unsupported)?;
+        let (observation, unsupported, presence) = parse_observation_json(text)?;
+        let parsed = ParsedObservation::parse(&observation, unsupported, presence)?;
         self.commit(parsed)
     }
 
@@ -369,9 +369,15 @@ impl ContentStore {
         next.merge_assets(&parsed)?;
         next.comments_status = parsed.comments_status;
         next.documents_status = parsed.documents_status;
-        next.views_general_status = parsed.views_general_status;
-        next.views_scoped_status = parsed.views_scoped_status;
-        next.views_archived_status = parsed.views_archived_status;
+        if parsed.views_general_present {
+            next.views_general_status = parsed.views_general_status;
+        }
+        if parsed.views_scoped_present {
+            next.views_scoped_status = parsed.views_scoped_status;
+        }
+        if parsed.views_archived_present {
+            next.views_archived_status = parsed.views_archived_status;
+        }
         next.assets_status = parsed.assets_status;
         next.unsupported.extend(parsed.unsupported);
         next.unsupported.sort();
@@ -594,6 +600,24 @@ impl ContentStore {
                 reason: RetrievalStatus::Failed,
             });
         }
+        if self.views_general_status == CollectionStatus::Failed {
+            failed.insert(FailedRetrieval {
+                source_id: "views_general".into(),
+                reason: RetrievalStatus::Failed,
+            });
+        }
+        if self.views_scoped_status == CollectionStatus::Failed {
+            failed.insert(FailedRetrieval {
+                source_id: "views_scoped".into(),
+                reason: RetrievalStatus::Failed,
+            });
+        }
+        if self.views_archived_status == CollectionStatus::Failed {
+            failed.insert(FailedRetrieval {
+                source_id: "views_archived".into(),
+                reason: RetrievalStatus::Failed,
+            });
+        }
         if self.assets_status == CollectionStatus::Failed {
             failed.insert(FailedRetrieval {
                 source_id: "assets".into(),
@@ -747,7 +771,9 @@ fn hex_value(byte: u8) -> Result<u8, Error> {
     }
 }
 
-fn parse_observation_json(text: &str) -> Result<(Observation, Vec<UnsupportedField>), Error> {
+fn parse_observation_json(
+    text: &str,
+) -> Result<(Observation, Vec<UnsupportedField>, ViewPresence), Error> {
     let value: Value = serde_json::from_str(text).map_err(|_| Error::InvalidJson)?;
     let object = value.as_object().ok_or(Error::InvalidJson)?;
     let mut unsupported = Vec::new();
@@ -761,7 +787,7 @@ fn parse_observation_json(text: &str) -> Result<(Observation, Vec<UnsupportedFie
     }
     let comments = parse_comment_collection(object.get("comments"), &mut unsupported)?;
     let documents = parse_document_collection(object.get("documents"), &mut unsupported)?;
-    let (views_general, views_scoped, views_archived) =
+    let ((views_general, views_scoped, views_archived), presence) =
         parse_views(object.get("views"), &mut unsupported)?;
     let assets = parse_asset_collection(object.get("assets"), &mut unsupported)?;
     Ok((
@@ -774,6 +800,7 @@ fn parse_observation_json(text: &str) -> Result<(Observation, Vec<UnsupportedFie
             assets,
         },
         unsupported,
+        presence,
     ))
 }
 
@@ -853,15 +880,39 @@ type ViewCollections = (
     Collection<SourceView>,
 );
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ViewPresence {
+    general: bool,
+    scoped: bool,
+    archived: bool,
+}
+
+impl ViewPresence {
+    fn all() -> Self {
+        Self {
+            general: true,
+            scoped: true,
+            archived: true,
+        }
+    }
+}
+
 fn parse_views(
     value: Option<&Value>,
     unsupported: &mut Vec<UnsupportedField>,
-) -> Result<ViewCollections, Error> {
+) -> Result<(ViewCollections, ViewPresence), Error> {
     let Some(value) = value else {
         return Ok((
-            Collection::default(),
-            Collection::default(),
-            Collection::default(),
+            (
+                Collection::default(),
+                Collection::default(),
+                Collection::default(),
+            ),
+            ViewPresence {
+                general: false,
+                scoped: false,
+                archived: false,
+            },
         ));
     };
     let object = value.as_object().ok_or(Error::InvalidJson)?;
@@ -874,9 +925,16 @@ fn parse_views(
         }
     }
     Ok((
-        parse_view_collection(object.get("general"), ViewScope::General, unsupported)?,
-        parse_view_collection(object.get("scoped"), ViewScope::Project, unsupported)?,
-        parse_view_collection(object.get("archived"), ViewScope::Archived, unsupported)?,
+        (
+            parse_view_collection(object.get("general"), ViewScope::General, unsupported)?,
+            parse_view_collection(object.get("scoped"), ViewScope::Project, unsupported)?,
+            parse_view_collection(object.get("archived"), ViewScope::Archived, unsupported)?,
+        ),
+        ViewPresence {
+            general: object.contains_key("general"),
+            scoped: object.contains_key("scoped"),
+            archived: object.contains_key("archived"),
+        },
     ))
 }
 
@@ -886,7 +944,10 @@ fn parse_view_collection(
     unsupported: &mut Vec<UnsupportedField>,
 ) -> Result<Collection<SourceView>, Error> {
     let Some(value) = value else {
-        return Ok(Collection::default());
+        return Ok(Collection {
+            status: CollectionStatus::Unavailable,
+            items: Vec::new(),
+        });
     };
     let object = value.as_object().ok_or(Error::InvalidJson)?;
     report_unknown(object, COLLECTION_FIELDS, None, unsupported);
@@ -1118,11 +1179,18 @@ struct ParsedObservation {
     views_scoped_status: CollectionStatus,
     views_archived_status: CollectionStatus,
     assets_status: CollectionStatus,
+    views_general_present: bool,
+    views_scoped_present: bool,
+    views_archived_present: bool,
     unsupported: Vec<UnsupportedField>,
 }
 
 impl ParsedObservation {
-    fn parse(observation: &Observation, unsupported: Vec<UnsupportedField>) -> Result<Self, Error> {
+    fn parse(
+        observation: &Observation,
+        unsupported: Vec<UnsupportedField>,
+        presence: ViewPresence,
+    ) -> Result<Self, Error> {
         Ok(Self {
             comments: parse_comment_rows(&observation.comments)?,
             documents: parse_document_rows(&observation.documents)?,
@@ -1145,6 +1213,9 @@ impl ParsedObservation {
             views_scoped_status: observation.views_scoped.status,
             views_archived_status: observation.views_archived.status,
             assets_status: observation.assets.status,
+            views_general_present: presence.general,
+            views_scoped_present: presence.scoped,
+            views_archived_present: presence.archived,
             unsupported,
         })
     }
