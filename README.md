@@ -2,6 +2,16 @@
 
 Irontomb is a local-first work board written in Rust. The Leptos app runs in the browser or inside Tauri. Create, edit, search, comment on and move items in list or board view. The browser stores one board in IndexedDB. Desktop and the stdio MCP server share a local SQLite database. They do not sync with the browser. Use **Back up** and **Restore** to transfer boards. Restore replaces the destination after confirmation.
 
+## Status (Waves 61-67)
+
+Recent merged milestones on `main`:
+
+- **PR, diff, review, and merge-gate engine (`#69`, `DAB-1015`):** Added `crates/core/src/pr.rs`, 5 additive SQLite tables (`pull_requests`, `diff_hunks`, `inline_review_comments`, `ci_check_runs`, `merge_queue_entries`), 6 new stdio MCP tools (`pr_list`, `pr_create`, `pr_diff`, `pr_review_comment`, `pr_checks`, `pr_continuation_prompt`; `5 -> 11` tools total), a Pull Requests tab in the Leptos UI, and Verus/Kani/Loom proofs.
+- **Typed continuation prompts & Linear migration (`#70`, `DAB-1021`):** Added typed continuation prompt parsing and idempotent migration for `P-DAB-14..27`.
+- **Dual-run shadow parity & cutover gate (`#71`, `DAB-1022`):** Added read-only shadow parity auditing (`crates/core/src/shadow.rs`), 7-day cutover gate (`archive_linear_allowed = false`), and staging rollback drill (`<900s` SLA).
+- **Performance optimizations (`#73`, `DAB-1153`):** Streamed `sha256_hex` (`0` heap bytes vs 4 MiB copy, **`-13.4%`** p50 on `sha256_4mib_ms`), removed 12 redundant DDL calls/op (**`seed_1k_prs_ms`: `368.54 ms -> 152.67 ms` (`2.41x`, `-58.6%`)** best quieter run; `224.85 ms` final shared-host run), and added covering indexes + `prepare_cached`. Digest verified identical across runs.
+- **Purple-Team `PT-4` security fixes (`#74`, `DAB-1163`; `#75`, `DAB-1165`):** Scoped `evaluate_merge_gate` approvals/checks strictly to `pull_request_id == pr.id` (`CWE-863`), required valid 64-char lowercase hex SHA-256 digests and consistent audit metadata in `shadow.rs` (`CWE-345`), moved `authorize_admin` ahead of invite existence checks in `Service::invite` (`CWE-200`), enforced `hunk_id` ownership in `add_inline_review_comment`, upgraded `hash_secret` to salted PBKDF2-HMAC-SHA256 (`4_096` rounds, per-user 32-byte CSPRNG salt, constant-time `secrets_equal`, domain-separated `hash_token`, timing-equalized unknown-email dummy KDF), and added fail-closed owner-author-list authorization in `pr.rs`.
+
 ## Run from the repository root
 
 - Web: `nix develop .#web -c bash -c 'cd apps/web && env -u NO_COLOR trunk serve --public-url /'`.
