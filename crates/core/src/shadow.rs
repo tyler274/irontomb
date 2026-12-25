@@ -570,6 +570,15 @@ pub struct RollbackDrillReport {
     pub passed: bool,
 }
 
+/// Returns `true` iff `digest` is a 64-character lowercase hexadecimal SHA-256 string.
+#[must_use]
+pub fn is_valid_sha256_hex(digest: &str) -> bool {
+    digest.len() == 64
+        && digest
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// Evaluates rollback drill telemetry without mutating external state.
 #[must_use]
 pub fn evaluate_rollback_drill(
@@ -581,7 +590,9 @@ pub fn evaluate_rollback_drill(
     canonical_writes_before: u64,
     restored_writes_after: u64,
 ) -> RollbackDrillReport {
-    let hashes_match = !snapshot_sha256.is_empty() && snapshot_sha256 == restored_sha256;
+    let hashes_match = is_valid_sha256_hex(&snapshot_sha256)
+        && is_valid_sha256_hex(&restored_sha256)
+        && snapshot_sha256 == restored_sha256;
     let lost_writes = canonical_writes_before.saturating_sub(restored_writes_after);
     let within_sla = elapsed_secs < ROLLBACK_SLA_MAX_SECS;
     let passed = verify_rollback_drill_raw(
@@ -682,6 +693,7 @@ pub fn evaluate_seven_day_shadow_cutover(
     let mut total_mismatches = 0u64;
     let mut total_writes_lost = 0u64;
 
+    let mut report_inconsistency = false;
     for day in days {
         if !seen_days.insert(day.day_index) {
             duplicate_day = true;
@@ -691,6 +703,11 @@ pub fn evaluate_seven_day_shadow_cutover(
         }
         for report in &day.reports {
             total_mismatches = total_mismatches.saturating_add(report.mismatches.len() as u64);
+            if report.mismatches.is_empty()
+                && (!report.zero_drift || report.canonical_issues != report.mirrored_issues)
+            {
+                report_inconsistency = true;
+            }
         }
         total_writes_lost = total_writes_lost.saturating_add(day.writes_lost);
     }
@@ -720,6 +737,10 @@ pub fn evaluate_seven_day_shadow_cutover(
         rejection_reasons.push(format!(
             "detected {total_mismatches} shadow parity mismatches"
         ));
+    }
+    if report_inconsistency {
+        rejection_reasons
+            .push("shadow parity report metadata contradicts empty mismatch list".to_string());
     }
     if total_writes_lost > 0 {
         rejection_reasons.push(format!("detected {total_writes_lost} lost writes"));
@@ -873,5 +894,25 @@ mod tests {
         let rejected = evaluate_seven_day_shadow_cutover(&days, Some(&slow_drill));
         assert_eq!(rejected.decision, CutoverDecision::Rejected);
         assert!(!rejected.archive_linear_allowed);
+
+        // Reject non-hex / tampered digest strings even when equal.
+        let tampered_drill = evaluate_rollback_drill(
+            "tampered".to_string(),
+            "tampered".to_string(),
+            MirrorDirection::CanonicalToExternal,
+            MirrorDirection::ExternalToCanonical,
+            10,
+            70,
+            70,
+        );
+        assert!(!tampered_drill.passed);
+
+        // Reject report metadata tampering (zero_drift=false with empty mismatches).
+        let mut tampered_report = report.clone();
+        tampered_report.zero_drift = false;
+        let mut tampered_days = days.clone();
+        tampered_days[0].reports = vec![tampered_report];
+        let tampered_cutover = evaluate_seven_day_shadow_cutover(&tampered_days, Some(&drill));
+        assert_eq!(tampered_cutover.decision, CutoverDecision::Rejected);
     }
 }

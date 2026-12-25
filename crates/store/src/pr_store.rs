@@ -357,6 +357,18 @@ impl Store {
         if comment.body.display_only().trim().is_empty() {
             return Err("Review comment body cannot be blank".into());
         }
+        let hunk_pr_id: Option<i64> = self
+            .db
+            .query_row(
+                "SELECT pull_request_id FROM diff_hunks WHERE id = ?1",
+                [comment.hunk_id as i64],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        if hunk_pr_id != Some(comment.pull_request_id as i64) {
+            return Err("Review comment hunk does not belong to pull request".into());
+        }
         self.db
             .execute(
                 "INSERT INTO inline_review_comments
@@ -691,6 +703,24 @@ mod tests {
             })
             .unwrap();
         assert_eq!(store.list_merge_queue().unwrap().len(), 1);
+
+        // Comment on PR #2 must not attach to a diff hunk belonging to PR #1.
+        let mut pr2 = pr.clone();
+        pr2.id = 2;
+        pr2.number = 102;
+        store.upsert_pull_request(&pr2).unwrap();
+        let cross_comment = InlineReviewComment {
+            id: 99,
+            pull_request_id: 2,
+            hunk_id: 10,
+            line_number: 1,
+            author: "reviewer".into(),
+            body: UntrustedText::from_external("cross-pr note"),
+            verdict: ReviewVerdict::Comment,
+            resolved: false,
+            created_at_secs: 7,
+        };
+        assert!(store.add_inline_review_comment(&cross_comment).is_err());
     }
 }
 
