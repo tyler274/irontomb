@@ -78,7 +78,19 @@ pub fn ensure_pr_tables(connection: &Connection) -> Result<(), String> {
                 status TEXT NOT NULL,
                 head_oid TEXT NOT NULL,
                 queued_at_secs INTEGER NOT NULL
-             );",
+             );
+             CREATE INDEX IF NOT EXISTS idx_pull_requests_state_num
+                ON pull_requests(state, number);
+             CREATE INDEX IF NOT EXISTS idx_diff_hunks_pr_path_id
+                ON diff_hunks(pull_request_id, path, id);
+             CREATE INDEX IF NOT EXISTS idx_inline_comments_pr_created_id
+                ON inline_review_comments(pull_request_id, created_at_secs, id);
+             CREATE INDEX IF NOT EXISTS idx_ci_check_runs_pr_name_id
+                ON ci_check_runs(pull_request_id, name, id);
+             CREATE INDEX IF NOT EXISTS idx_merge_queue_pos_id
+                ON merge_queue_entries(position, id);
+             CREATE INDEX IF NOT EXISTS idx_merge_queue_pr_id
+                ON merge_queue_entries(pull_request_id);",
         )
         .map_err(db_error)
 }
@@ -176,7 +188,6 @@ impl Store {
         if pr.title.display_only().trim().is_empty() {
             return Err("Pull request title cannot be blank".into());
         }
-        ensure_pr_tables(&self.db)?;
         self.db
             .execute(
                 "INSERT INTO pull_requests
@@ -213,15 +224,15 @@ impl Store {
 
     /// Loads one pull request by primary key.
     pub fn get_pull_request(&self, id: u64) -> Result<Option<PullRequest>, String> {
-        ensure_pr_tables(&self.db)?;
-        let raw = self
+        let mut stmt = self
             .db
-            .query_row(
+            .prepare_cached(
                 "SELECT id, number, state, title_json, body_json, author, head_ref, head_oid, base_ref, work_item_refs_json, revision
                  FROM pull_requests WHERE id = ?1",
-                [id as i64],
-                |row| Ok(decode_pr_row(row)),
             )
+            .map_err(db_error)?;
+        let raw = stmt
+            .query_row([id as i64], |row| Ok(decode_pr_row(row)))
             .optional()
             .map_err(db_error)?;
         raw.transpose()
@@ -229,7 +240,6 @@ impl Store {
 
     /// Lists pull requests ordered by number, optionally filtered by state.
     pub fn list_pull_requests(&self, state: Option<PrState>) -> Result<Vec<PullRequest>, String> {
-        ensure_pr_tables(&self.db)?;
         let mut out = Vec::new();
         if let Some(st) = state {
             let mut stmt = self
@@ -269,7 +279,6 @@ impl Store {
             return Err("Diff hunk ids must be positive".into());
         }
         validate_diff_path(&hunk.path)?;
-        ensure_pr_tables(&self.db)?;
         let lines_json = serde_json::to_string(&hunk.lines).map_err(|e| e.to_string())?;
         self.db
             .execute(
@@ -301,10 +310,9 @@ impl Store {
 
     /// Lists diff hunks for a pull request ordered by path and ID.
     pub fn list_diff_hunks(&self, pull_request_id: u64) -> Result<Vec<DiffHunk>, String> {
-        ensure_pr_tables(&self.db)?;
         let mut stmt = self
             .db
-            .prepare(
+            .prepare_cached(
                 "SELECT id, pull_request_id, path, old_start, old_count, new_start, new_count, lines_json
                  FROM diff_hunks WHERE pull_request_id = ?1 ORDER BY path, id",
             )
@@ -349,7 +357,6 @@ impl Store {
         if comment.body.display_only().trim().is_empty() {
             return Err("Review comment body cannot be blank".into());
         }
-        ensure_pr_tables(&self.db)?;
         self.db
             .execute(
                 "INSERT INTO inline_review_comments
@@ -377,7 +384,6 @@ impl Store {
         comment_id: u64,
         resolved: bool,
     ) -> Result<(), String> {
-        ensure_pr_tables(&self.db)?;
         let updated = self
             .db
             .execute(
@@ -396,10 +402,9 @@ impl Store {
         &self,
         pull_request_id: u64,
     ) -> Result<Vec<InlineReviewComment>, String> {
-        ensure_pr_tables(&self.db)?;
         let mut stmt = self
             .db
-            .prepare(
+            .prepare_cached(
                 "SELECT id, pull_request_id, hunk_id, line_number, author, body_json, verdict, resolved, created_at_secs
                  FROM inline_review_comments WHERE pull_request_id = ?1 ORDER BY created_at_secs, id",
             )
@@ -443,7 +448,6 @@ impl Store {
         if check.id == 0 || check.pull_request_id == 0 {
             return Err("Check run ids must be positive".into());
         }
-        ensure_pr_tables(&self.db)?;
         let safe_url = sanitize_https_url(check.details_url.as_deref());
         self.db
             .execute(
@@ -472,10 +476,9 @@ impl Store {
 
     /// Lists CI check runs attached to a pull request ordered by name.
     pub fn list_ci_check_runs(&self, pull_request_id: u64) -> Result<Vec<CiCheckRun>, String> {
-        ensure_pr_tables(&self.db)?;
         let mut stmt = self
             .db
-            .prepare(
+            .prepare_cached(
                 "SELECT id, pull_request_id, commit_oid, name, status, summary_json, details_url
                  FROM ci_check_runs WHERE pull_request_id = ?1 ORDER BY name, id",
             )
@@ -515,7 +518,6 @@ impl Store {
         if entry.id == 0 || entry.pull_request_id == 0 {
             return Err("Merge queue entry ids must be positive".into());
         }
-        ensure_pr_tables(&self.db)?;
         self.db
             .execute(
                 "INSERT INTO merge_queue_entries
@@ -541,10 +543,9 @@ impl Store {
 
     /// Lists merge queue entries in FIFO position order.
     pub fn list_merge_queue(&self) -> Result<Vec<MergeQueueEntry>, String> {
-        ensure_pr_tables(&self.db)?;
         let mut stmt = self
             .db
-            .prepare(
+            .prepare_cached(
                 "SELECT id, pull_request_id, position, status, head_oid, queued_at_secs
                  FROM merge_queue_entries ORDER BY position, id",
             )

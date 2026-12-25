@@ -185,18 +185,8 @@ pub fn sha256_hex(data: &[u8]) -> String {
         0x5be0_cd19,
     ];
 
-    let bit_len = (data.len() as u64).wrapping_mul(8);
-    let mut padded = Vec::with_capacity(data.len() + 9 + (64 - (data.len() + 9) % 64) % 64);
-    padded.extend_from_slice(data);
-    padded.push(0x80);
-    while (padded.len() % 64) != 56 {
-        padded.push(0);
-    }
-    padded.extend_from_slice(&bit_len.to_be_bytes());
-
-    let mut w = [0u32; 64];
-    let (chunks, _) = padded.as_chunks::<64>();
-    for chunk in chunks {
+    #[inline]
+    fn compress_block(h: &mut [u32; 8], chunk: &[u8; 64], w: &mut [u32; 64]) {
         for (i, word) in w.iter_mut().take(16).enumerate() {
             let b = i * 4;
             *word = u32::from_be_bytes([chunk[b], chunk[b + 1], chunk[b + 2], chunk[b + 3]]);
@@ -210,7 +200,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
                 .wrapping_add(s1);
         }
 
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
         for i in 0..64 {
             let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
             let ch = (e & f) ^ ((!e) & g);
@@ -241,6 +231,26 @@ pub fn sha256_hex(data: &[u8]) -> String {
         h[5] = h[5].wrapping_add(f);
         h[6] = h[6].wrapping_add(g);
         h[7] = h[7].wrapping_add(hh);
+    }
+
+    // Stream full 64-byte blocks directly from `data` with zero heap copy;
+    // only the final 1..=2 padded blocks live in a stack buffer.
+    let mut w = [0u32; 64];
+    let (chunks, remainder) = data.as_chunks::<64>();
+    for chunk in chunks {
+        compress_block(&mut h, chunk, &mut w);
+    }
+
+    let mut tail = [0u8; 128];
+    let rem_len = remainder.len();
+    tail[..rem_len].copy_from_slice(remainder);
+    tail[rem_len] = 0x80;
+    let total_tail = if rem_len < 56 { 64 } else { 128 };
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    tail[total_tail - 8..total_tail].copy_from_slice(&bit_len.to_be_bytes());
+    let (tail_blocks, _) = tail[..total_tail].as_chunks::<64>();
+    for chunk in tail_blocks {
+        compress_block(&mut h, chunk, &mut w);
     }
 
     const HEX: &[u8; 16] = b"0123456789abcdef";

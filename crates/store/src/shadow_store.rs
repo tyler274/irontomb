@@ -9,7 +9,7 @@ use loom::sync::atomic::{AtomicU8, Ordering};
 #[cfg(not(all(test, loom)))]
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use irontomb_core::shadow::{
@@ -117,15 +117,28 @@ fn db_err(error: rusqlite::Error) -> String {
     format!("Irontomb shadow read: {error}")
 }
 
-fn table_exists(conn: &Connection, table: &str) -> Result<bool, String> {
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
-            [table],
-            |row| row.get(0),
+fn existing_linear_tables(conn: &Connection) -> Result<(bool, bool, bool), String> {
+    let mut has_issues = false;
+    let mut has_comments = false;
+    let mut has_relations = false;
+    let mut stmt = conn
+        .prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name IN ('linear_issues', 'linear_comments', 'linear_relations')",
         )
         .map_err(db_err)?;
-    Ok(count > 0)
+    let rows = stmt
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(db_err)?;
+    for row in rows {
+        match row.map_err(db_err)?.as_str() {
+            "linear_issues" => has_issues = true,
+            "linear_comments" => has_comments = true,
+            "linear_relations" => has_relations = true,
+            _ => {}
+        }
+    }
+    Ok((has_issues, has_comments, has_relations))
 }
 
 impl Store {
@@ -137,7 +150,8 @@ impl Store {
         &self,
         target: MirrorTarget,
     ) -> Result<ShadowMirrorSnapshot, String> {
-        if !table_exists(&self.db, "linear_issues")? {
+        let (has_issues, has_comments, has_relations) = existing_linear_tables(&self.db)?;
+        if !has_issues {
             return Ok(ShadowMirrorSnapshot {
                 target,
                 declared_issue_count: 0,
@@ -145,15 +159,15 @@ impl Store {
             });
         }
 
-        let mut ext_to_key: BTreeMap<String, String> = BTreeMap::new();
+        let mut ext_to_idx: HashMap<String, usize> = HashMap::new();
         let mut raw_issues = Vec::new();
         {
+            // BTreeMap output orders by `identifier`, so skip redundant SQLite sort.
             let mut stmt = self
                 .db
-                .prepare(
+                .prepare_cached(
                     "SELECT external_id, identifier, parent_external_id, status, labels_json, ai_continuation_prompt_json
-                     FROM linear_issues
-                     ORDER BY identifier ASC",
+                     FROM linear_issues",
                 )
                 .map_err(db_err)?;
             let rows = stmt
@@ -170,16 +184,20 @@ impl Store {
                 .map_err(db_err)?;
             for row in rows {
                 let item = row.map_err(db_err)?;
-                ext_to_key.insert(item.0.clone(), item.1.clone());
+                let idx = raw_issues.len();
+                ext_to_idx.insert(item.0.clone(), idx);
                 raw_issues.push(item);
             }
         }
 
-        let mut comment_counts: BTreeMap<String, usize> = BTreeMap::new();
-        if table_exists(&self.db, "linear_comments")? {
+        let mut comment_counts: HashMap<String, usize> = HashMap::new();
+        if has_comments {
+            comment_counts.reserve(raw_issues.len());
             let mut stmt = self
                 .db
-                .prepare("SELECT issue_external_id, COUNT(*) FROM linear_comments GROUP BY issue_external_id")
+                .prepare_cached(
+                    "SELECT issue_external_id, COUNT(*) FROM linear_comments GROUP BY issue_external_id",
+                )
                 .map_err(db_err)?;
             let rows = stmt
                 .query_map([], |row| {
@@ -192,11 +210,11 @@ impl Store {
             }
         }
 
-        let mut relation_sets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        if table_exists(&self.db, "linear_relations")? {
+        let mut relation_sets: HashMap<String, BTreeSet<String>> = HashMap::new();
+        if has_relations {
             let mut stmt = self
                 .db
-                .prepare(
+                .prepare_cached(
                     "SELECT from_issue_external_id, to_issue_external_id, kind
                      FROM linear_relations",
                 )
@@ -212,24 +230,36 @@ impl Store {
                 .map_err(db_err)?;
             for row in rows {
                 let (from_id, to_id, kind) = row.map_err(db_err)?;
-                let to_key = ext_to_key.get(&to_id).cloned().unwrap_or(to_id);
-                relation_sets
-                    .entry(from_id)
-                    .or_default()
-                    .insert(format!("{kind}:{to_key}"));
+                let to_key = ext_to_idx
+                    .get(&to_id)
+                    .map_or(to_id.as_str(), |&idx| raw_issues[idx].1.as_str());
+                let mut rel = String::with_capacity(kind.len() + 1 + to_key.len());
+                rel.push_str(&kind);
+                rel.push(':');
+                rel.push_str(to_key);
+                relation_sets.entry(from_id).or_default().insert(rel);
             }
         }
 
         let mut issues = BTreeMap::new();
-        for (ext_id, identifier, parent_ext, status, labels_json, prompt_json) in raw_issues {
-            let labels_vec: Vec<String> = serde_json::from_str(&labels_json)
-                .map_err(|e| format!("Invalid labels_json for issue {identifier}: {e}"))?;
-            let labels: BTreeSet<String> = labels_vec.into_iter().collect();
-            let parent_identifier =
-                parent_ext.map(|pid| ext_to_key.get(&pid).cloned().unwrap_or(pid));
-            let comment_count = comment_counts.get(&ext_id).copied().unwrap_or(0);
-            let relations = relation_sets.remove(&ext_id).unwrap_or_default();
-            let continuation_prompt_sha256 = prompt_json.map(|raw| sha256_hex(raw.as_bytes()));
+        for i in 0..raw_issues.len() {
+            let ext_id = &raw_issues[i].0;
+            let parent_identifier = raw_issues[i].2.as_ref().map(|pid| {
+                ext_to_idx
+                    .get(pid)
+                    .map_or_else(|| pid.clone(), |&idx| raw_issues[idx].1.clone())
+            });
+            let comment_count = comment_counts.get(ext_id).copied().unwrap_or(0);
+            let relations = relation_sets.remove(ext_id).unwrap_or_default();
+            // Deserialize directly into BTreeSet to avoid intermediate Vec allocation.
+            let labels: BTreeSet<String> = serde_json::from_str(&raw_issues[i].4)
+                .map_err(|e| format!("Invalid labels_json for issue {}: {e}", raw_issues[i].1))?;
+            let continuation_prompt_sha256 = raw_issues[i]
+                .5
+                .as_ref()
+                .map(|raw| sha256_hex(raw.as_bytes()));
+            let identifier = raw_issues[i].1.clone();
+            let status = std::mem::take(&mut raw_issues[i].3);
             issues.insert(
                 identifier.clone(),
                 ShadowIssueRecord {
@@ -441,7 +471,7 @@ mod tests {
         let snap2 = store.load_shadow_snapshot(MirrorTarget::Linear).unwrap();
         assert_eq!(snap2.declared_issue_count, 0);
         assert!(snap2.issues.is_empty());
-        assert!(!table_exists(&store.db, "linear_issues").unwrap());
+        assert!(!existing_linear_tables(&store.db).unwrap().0);
     }
 }
 
