@@ -3,6 +3,9 @@
 use crate::continuation::{
     MAX_CONTINUATION_PROMPT_BYTES, is_imported_origin_non_canonical, is_valid_prompt_bytes,
 };
+use crate::cutover_verifier::{
+    CUTOVER_PHASE_REJECTED, is_lossless_cutover_approved, is_valid_cutover_transition,
+};
 use crate::migration::{PROJECT_RANGE_MAX, PROJECT_RANGE_MIN, is_project_number_in_range};
 use crate::pr::{
     CiStatus, TEXT_CANONICAL_OWNER, evaluate_merge_gate_raw, is_owner_approval_authorized,
@@ -159,5 +162,41 @@ fn kani_owner_list_mutation_fail_closed() {
         assert!(actor_in_owners);
         assert!(next_owner_count > 0);
         assert!(all_next_valid);
+    }
+}
+
+#[kani::proof]
+fn kani_lossless_cutover_fail_closed() {
+    let clean_days: u32 = kani::any();
+    let mismatches: u64 = kani::any();
+    let lost_writes: u64 = kani::any();
+    let rollback_secs: u64 = kani::any();
+    let digests_match: bool = kani::any();
+    let linear_count: usize = kani::any();
+
+    if is_lossless_cutover_approved(
+        clean_days,
+        mismatches,
+        lost_writes,
+        rollback_secs,
+        digests_match,
+        linear_count,
+    ) {
+        assert!(linear_count > 0);
+        assert!(clean_days >= REQUIRED_SHADOW_DAYS);
+        assert!(mismatches == 0);
+        assert!(lost_writes == 0);
+        assert!(rollback_secs < ROLLBACK_SLA_MAX_SECS);
+        assert!(digests_match);
+    }
+}
+
+#[kani::proof]
+fn kani_cutover_phase_rejected_absorbing() {
+    let from: u8 = kani::any();
+    let to: u8 = kani::any();
+    assert!(!is_valid_cutover_transition(CUTOVER_PHASE_REJECTED, to));
+    if from > CUTOVER_PHASE_REJECTED || to > CUTOVER_PHASE_REJECTED {
+        assert!(!is_valid_cutover_transition(from, to));
     }
 }
