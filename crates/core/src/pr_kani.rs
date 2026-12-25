@@ -4,7 +4,10 @@ use crate::continuation::{
     MAX_CONTINUATION_PROMPT_BYTES, is_imported_origin_non_canonical, is_valid_prompt_bytes,
 };
 use crate::migration::{PROJECT_RANGE_MAX, PROJECT_RANGE_MIN, is_project_number_in_range};
-use crate::pr::{CiStatus, TEXT_CANONICAL_OWNER, evaluate_merge_gate_raw, status_precedence_rank};
+use crate::pr::{
+    CiStatus, TEXT_CANONICAL_OWNER, evaluate_merge_gate_raw, is_owner_approval_authorized,
+    owner_list_mutation_allowed_raw, status_precedence_rank,
+};
 use crate::shadow::{
     DIR_CANONICAL_TO_EXTERNAL, DIR_EXTERNAL_TO_CANONICAL, DIR_FROZEN, REQUIRED_SHADOW_DAYS,
     ROLLBACK_SLA_MAX_SECS, is_cutover_approved_raw, rollback_direction_code,
@@ -130,5 +133,31 @@ fn kani_shadow_direction_flip_total_and_safe() {
         assert!(next == DIR_EXTERNAL_TO_CANONICAL);
     } else {
         assert!(next == DIR_FROZEN);
+    }
+}
+
+#[kani::proof]
+fn kani_owner_approval_requires_list_and_canonical_origin() {
+    let origin_code: u8 = kani::any();
+    let in_owner_list: bool = kani::any();
+    let is_approved: bool = kani::any();
+
+    if is_owner_approval_authorized(origin_code, in_owner_list, is_approved) {
+        assert!(origin_code == TEXT_CANONICAL_OWNER);
+        assert!(in_owner_list);
+        assert!(is_approved);
+    }
+}
+
+#[kani::proof]
+fn kani_owner_list_mutation_fail_closed() {
+    let actor_in_owners: bool = kani::any();
+    let next_owner_count: u32 = kani::any();
+    let all_next_valid: bool = kani::any();
+
+    if owner_list_mutation_allowed_raw(actor_in_owners, next_owner_count, all_next_valid) {
+        assert!(actor_in_owners);
+        assert!(next_owner_count > 0);
+        assert!(all_next_valid);
     }
 }
