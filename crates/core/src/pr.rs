@@ -559,6 +559,173 @@ pub const fn evaluate_merge_gate_raw(
         && head_matches_checked
 }
 
+/// Normalizes a repository login identifier, failing closed on control chars or delimiters.
+#[must_use]
+pub fn normalize_login(raw: &str) -> Option<String> {
+    let login = raw.trim().to_ascii_lowercase();
+    if login.is_empty()
+        || login
+            .bytes()
+            .any(|b| b <= 0x20 || b == 0x7f || matches!(b, b'@' | b'/' | b'\\' | b':'))
+    {
+        return None;
+    }
+    Some(login)
+}
+
+/// Returns `true` only when `author` is a valid login present in `canonical_owners`.
+#[must_use]
+pub fn is_authorized_owner_author(author: &str, canonical_owners: &[&str]) -> bool {
+    let Some(target) = normalize_login(author) else {
+        return false;
+    };
+    if canonical_owners.is_empty() {
+        return false;
+    }
+    canonical_owners
+        .iter()
+        .any(|entry| normalize_login(entry).as_deref() == Some(target.as_str()))
+}
+
+/// Pure scalar predicate verifying that an approval originates from a canonical owner
+/// listed in the repository's owner-author allowlist.
+#[must_use]
+pub const fn is_owner_approval_authorized(
+    origin_code: u8,
+    author_in_owner_list: bool,
+    is_approved: bool,
+) -> bool {
+    origin_code == TEXT_CANONICAL_OWNER && author_in_owner_list && is_approved
+}
+
+/// Pure scalar predicate verifying owner-list mutation preconditions.
+#[must_use]
+pub const fn owner_list_mutation_allowed_raw(
+    actor_in_owners: bool,
+    next_owner_count: u32,
+    all_next_valid: bool,
+) -> bool {
+    actor_in_owners && next_owner_count > 0 && all_next_valid
+}
+
+/// Replaces `current_owners` with `next_owners` only if `actor_login` is a verified
+/// current owner, the resulting list is non-empty, and every login is valid.
+pub fn update_owner_list(
+    actor_login: &str,
+    current_owners: &[&str],
+    next_owners: &[&str],
+) -> Result<Vec<String>, &'static str> {
+    if !is_authorized_owner_author(actor_login, current_owners) {
+        return Err("only a verified canonical owner may update the owner list");
+    }
+    let mut normalized = Vec::with_capacity(next_owners.len());
+    for entry in next_owners {
+        let Some(clean) = normalize_login(entry) else {
+            return Err("invalid owner login");
+        };
+        if !normalized.contains(&clean) {
+            normalized.push(clean);
+        }
+    }
+    if normalized.is_empty() {
+        return Err("owner list must not be empty");
+    }
+    Ok(normalized)
+}
+
+/// Evaluates whether `pr` may pass the fail-closed merge gate using an explicit
+/// `canonical_owners` allowlist to authorize both `actor_login` and approving comment authors.
+#[must_use]
+pub fn evaluate_merge_gate_with_owners(
+    pr: &PullRequest,
+    comments: &[InlineReviewComment],
+    checks: &[CiCheckRun],
+    actor_login: &str,
+    canonical_owners: &[&str],
+    expected_head_oid: &str,
+) -> MergeGateDecision {
+    let actor_is_owner = is_authorized_owner_author(actor_login, canonical_owners);
+    let mut blockers = Vec::new();
+    let is_open = pr.state == PrState::Open;
+    if !is_open {
+        blockers.push(MergeGateBlocker::PrNotOpen);
+    }
+    if !actor_is_owner {
+        blockers.push(MergeGateBlocker::NonOwnerActor);
+    }
+    let head_matches = !pr.head_oid.is_empty() && pr.head_oid == expected_head_oid;
+    if !head_matches {
+        blockers.push(MergeGateBlocker::StaleHeadOid);
+    }
+
+    let pr_comments: Vec<&InlineReviewComment> = comments
+        .iter()
+        .filter(|c| c.pull_request_id == pr.id)
+        .collect();
+    let owner_approved = pr_comments.iter().any(|c| {
+        is_owner_approval_authorized(
+            c.body.origin().as_u8(),
+            is_authorized_owner_author(&c.author, canonical_owners),
+            c.verdict == ReviewVerdict::Approved,
+        )
+    });
+    if !owner_approved {
+        blockers.push(MergeGateBlocker::MissingOwnerApproval);
+    }
+    let changes_requested = pr_comments
+        .iter()
+        .any(|c| c.verdict == ReviewVerdict::ChangesRequested && !c.resolved);
+    if changes_requested {
+        blockers.push(MergeGateBlocker::ChangesRequested);
+    }
+    let unresolved_threads = pr_comments.iter().filter(|c| !c.resolved).count() as u32;
+    if unresolved_threads > 0 {
+        blockers.push(MergeGateBlocker::UnresolvedReviewThread);
+    }
+
+    let matching_checks: Vec<&CiCheckRun> = checks
+        .iter()
+        .filter(|c| c.pull_request_id == pr.id && c.commit_oid == pr.head_oid)
+        .collect();
+    let total_checks = matching_checks.len() as u32;
+    let failed_checks = matching_checks
+        .iter()
+        .filter(|c| matches!(c.status, CiStatus::Failure | CiStatus::Cancelled))
+        .count() as u32;
+    let pending_checks = matching_checks
+        .iter()
+        .filter(|c| matches!(c.status, CiStatus::Queued | CiStatus::Running))
+        .count() as u32;
+
+    if total_checks == 0 {
+        blockers.push(MergeGateBlocker::NoChecksReported);
+    }
+    if failed_checks > 0 {
+        blockers.push(MergeGateBlocker::CheckFailed);
+    }
+    if pending_checks > 0 {
+        blockers.push(MergeGateBlocker::CheckPending);
+    }
+
+    if blockers.is_empty() {
+        debug_assert!(evaluate_merge_gate_raw(
+            is_open,
+            actor_is_owner,
+            TEXT_CANONICAL_OWNER,
+            owner_approved,
+            changes_requested,
+            unresolved_threads,
+            failed_checks,
+            pending_checks,
+            total_checks,
+            head_matches,
+        ));
+        MergeGateDecision::Allowed
+    } else {
+        MergeGateDecision::Blocked(blockers)
+    }
+}
+
 /// Evaluates whether `pr` may pass the fail-closed merge gate.
 #[must_use]
 pub fn evaluate_merge_gate(
@@ -585,9 +752,11 @@ pub fn evaluate_merge_gate(
         .iter()
         .filter(|c| c.pull_request_id == pr.id)
         .collect();
-    let owner_approved = pr_comments
-        .iter()
-        .any(|c| c.verdict == ReviewVerdict::Approved && c.body.origin().is_canonical_owner());
+    let owner_approved = pr_comments.iter().any(|c| {
+        c.verdict == ReviewVerdict::Approved
+            && c.body.origin().is_canonical_owner()
+            && normalize_login(&c.author).is_some()
+    });
     if !owner_approved {
         blockers.push(MergeGateBlocker::MissingOwnerApproval);
     }
@@ -900,6 +1069,143 @@ mod tests {
         assert_eq!(
             sanitize_https_url(Some("https://forge.example/check/1")),
             Some("https://forge.example/check/1".into())
+        );
+    }
+
+    #[test]
+    fn owner_author_list_blocks_spoofed_canonical_origin_and_empty_allowlist() {
+        let pr = sample_pr();
+        let passing_check = CiCheckRun {
+            id: 200,
+            pull_request_id: 1,
+            commit_oid: pr.head_oid.clone(),
+            name: "verus".into(),
+            status: CiStatus::Success,
+            summary: UntrustedText::from_bot("ok"),
+            details_url: None,
+        };
+        let spoofed_approval = InlineReviewComment {
+            id: 101,
+            pull_request_id: 1,
+            hunk_id: 10,
+            line_number: 2,
+            author: "attacker".into(),
+            body: UntrustedText::from_canonical_owner("LGTM"),
+            verdict: ReviewVerdict::Approved,
+            resolved: true,
+            created_at_secs: 10,
+        };
+        assert!(matches!(
+            evaluate_merge_gate_with_owners(
+                &pr,
+                std::slice::from_ref(&spoofed_approval),
+                std::slice::from_ref(&passing_check),
+                "owner",
+                &["owner"],
+                &pr.head_oid
+            ),
+            MergeGateDecision::Blocked(b) if b.contains(&MergeGateBlocker::MissingOwnerApproval)
+        ));
+        assert!(matches!(
+            evaluate_merge_gate_with_owners(
+                &pr,
+                std::slice::from_ref(&spoofed_approval),
+                std::slice::from_ref(&passing_check),
+                "attacker",
+                &[],
+                &pr.head_oid
+            ),
+            MergeGateDecision::Blocked(b)
+                if b.contains(&MergeGateBlocker::NonOwnerActor)
+                    && b.contains(&MergeGateBlocker::MissingOwnerApproval)
+        ));
+
+        let mut ext_owner_approval = spoofed_approval;
+        ext_owner_approval.author = "owner".into();
+        ext_owner_approval.body = UntrustedText::from_external("LGTM");
+        assert!(matches!(
+            evaluate_merge_gate_with_owners(
+                &pr,
+                &[ext_owner_approval],
+                &[passing_check],
+                "owner",
+                &["owner"],
+                &pr.head_oid
+            ),
+            MergeGateDecision::Blocked(b) if b.contains(&MergeGateBlocker::MissingOwnerApproval)
+        ));
+    }
+
+    #[test]
+    fn owner_author_list_accepts_case_insensitive_owner_and_rejects_bad_logins() {
+        let pr = sample_pr();
+        let passing_check = CiCheckRun {
+            id: 201,
+            pull_request_id: 1,
+            commit_oid: pr.head_oid.clone(),
+            name: "ci".into(),
+            status: CiStatus::Success,
+            summary: UntrustedText::from_bot("ok"),
+            details_url: None,
+        };
+        let approval = InlineReviewComment {
+            id: 102,
+            pull_request_id: 1,
+            hunk_id: 10,
+            line_number: 2,
+            author: "  Alice ".into(),
+            body: UntrustedText::from_canonical_owner("approved"),
+            verdict: ReviewVerdict::Approved,
+            resolved: true,
+            created_at_secs: 10,
+        };
+        assert_eq!(
+            evaluate_merge_gate_with_owners(
+                &pr,
+                &[approval],
+                &[passing_check],
+                "ALICE",
+                &["alice"],
+                &pr.head_oid
+            ),
+            MergeGateDecision::Allowed
+        );
+        for bad in ["", "   ", "a@b", "a/b", "a\\b", "a:b", "a\nb", "a\x7fb"] {
+            assert_eq!(normalize_login(bad), None);
+            assert!(!is_authorized_owner_author(bad, &[bad, "alice"]));
+        }
+        assert!(matches!(
+            evaluate_merge_gate(
+                &pr,
+                &[InlineReviewComment {
+                    id: 103,
+                    pull_request_id: 1,
+                    hunk_id: 10,
+                    line_number: 2,
+                    author: "bad/login".into(),
+                    body: UntrustedText::from_canonical_owner("LGTM"),
+                    verdict: ReviewVerdict::Approved,
+                    resolved: true,
+                    created_at_secs: 10,
+                }],
+                &[],
+                true,
+                &pr.head_oid
+            ),
+            MergeGateDecision::Blocked(b) if b.contains(&MergeGateBlocker::MissingOwnerApproval)
+        ));
+    }
+
+    #[test]
+    fn update_owner_list_enforces_owner_actor_nonempty_and_valid_logins() {
+        assert!(update_owner_list("mallory", &["alice"], &["mallory"]).is_err());
+        assert!(update_owner_list("alice", &[], &["alice"]).is_err());
+        assert!(update_owner_list("alice", &["alice"], &[]).is_err());
+        assert!(update_owner_list("alice", &["alice"], &["bob", "bad:login"]).is_err());
+        assert!(update_owner_list("alice", &["alice"], &["bob", ""]).is_err());
+        assert_eq!(
+            update_owner_list("ALICE", &["alice"], &["Bob", "bob", " Carol "]).unwrap(),
+            vec!["bob".to_string(), "carol".to_string()]
         );
     }
 }

@@ -3,10 +3,27 @@ use crate::{Error, Service};
 use irontomb_core::operations::{Action, Command, Id, Role, Workspace};
 use sha2::{Digest, Sha256};
 
+/// Default PBKDF2-HMAC-SHA256 iteration count for salted secret stretching.
+pub(crate) const SECRET_KDF_ROUNDS: u32 = 4_096;
+
+/// Domain separation prefix for session and invite token SHA-256 keys.
+const TOKEN_HASH_DOMAIN: &[u8] = b"irontomb-token-v1:";
+
+/// Fixed non-secret salt used on unknown-email login attempts to equalize KDF work.
+const DUMMY_LOGIN_SALT: [u8; 32] = [0xA5; 32];
+
+/// Salted, iterated secret verifier record stored per user account.
+#[derive(Clone, Debug)]
+pub(crate) struct SecretRecord {
+    pub salt: [u8; 32],
+    pub rounds: u32,
+    pub digest: [u8; 32],
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct User {
     pub email: String,
-    pub secret_hash: [u8; 32],
+    pub secret: SecretRecord,
 }
 
 #[derive(Clone, Debug)]
@@ -40,12 +57,83 @@ pub(crate) fn normalize_email(email: &str) -> Result<String, Error> {
     }
 }
 
-pub(crate) fn hash_secret(secret: &str) -> [u8; 32] {
-    Sha256::digest(secret.as_bytes()).into()
+/// Pure-Rust RFC 2104 HMAC-SHA-256 using the workspace `sha2` crate.
+pub(crate) fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    const BLOCK_LEN: usize = 64;
+    let mut padded_key = [0u8; BLOCK_LEN];
+    if key.len() > BLOCK_LEN {
+        let hashed: [u8; 32] = Sha256::digest(key).into();
+        padded_key[..32].copy_from_slice(&hashed);
+    } else {
+        padded_key[..key.len()].copy_from_slice(key);
+    }
+
+    let mut ipad = [0x36u8; BLOCK_LEN];
+    let mut opad = [0x5cu8; BLOCK_LEN];
+    for i in 0..BLOCK_LEN {
+        ipad[i] ^= padded_key[i];
+        opad[i] ^= padded_key[i];
+    }
+
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(msg);
+    let inner_digest = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_digest);
+    outer.finalize().into()
+}
+
+/// Pure-Rust RFC 8018 PBKDF2-HMAC-SHA256 (32-byte derived key, block index 1).
+pub(crate) fn hash_secret_with_salt(salt: &[u8; 32], secret: &str, rounds: u32) -> [u8; 32] {
+    let iters = rounds.max(1);
+    let key = secret.as_bytes();
+    let mut salt_block = [0u8; 36];
+    salt_block[..32].copy_from_slice(salt);
+    salt_block[32..36].copy_from_slice(&1u32.to_be_bytes());
+
+    let mut u = hmac_sha256(key, &salt_block);
+    let mut out = u;
+    for _ in 1..iters {
+        u = hmac_sha256(key, &u);
+        for (dst, src) in out.iter_mut().zip(u.iter()) {
+            *dst ^= *src;
+        }
+    }
+    out
+}
+
+/// Mints a fresh per-user CSPRNG salt and PBKDF2-HMAC-SHA256 verifier record.
+pub(crate) fn mint_secret_record(secret: &str) -> Result<SecretRecord, Error> {
+    if secret.is_empty() {
+        return Err(Error::Invalid);
+    }
+    let mut salt = [0u8; 32];
+    getrandom::fill(&mut salt).map_err(|_| Error::Invalid)?;
+    let digest = hash_secret_with_salt(&salt, secret, SECRET_KDF_ROUNDS);
+    Ok(SecretRecord {
+        salt,
+        rounds: SECRET_KDF_ROUNDS,
+        digest,
+    })
+}
+
+/// Verifies `secret` against `record` in constant time, failing closed on `rounds == 0`.
+pub(crate) fn verify_secret(record: &SecretRecord, secret: &str) -> bool {
+    if record.rounds == 0 || secret.is_empty() {
+        return false;
+    }
+    let candidate = hash_secret_with_salt(&record.salt, secret, record.rounds);
+    secrets_equal(&record.digest, &candidate)
 }
 
 pub(crate) fn hash_token(token: &str) -> [u8; 32] {
-    Sha256::digest(token.as_bytes()).into()
+    let mut hasher = Sha256::new();
+    hasher.update(TOKEN_HASH_DOMAIN);
+    hasher.update(token.as_bytes());
+    hasher.finalize().into()
 }
 
 fn mint_token() -> Result<String, Error> {
@@ -54,11 +142,13 @@ fn mint_token() -> Result<String, Error> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn secrets_equal(left: &[u8; 32], right: &[u8; 32]) -> bool {
-    left.iter()
-        .zip(right)
-        .fold(0u8, |diff, (a, b)| diff | (a ^ b))
-        == 0
+/// Constant-time 32-byte digest comparison using `black_box` to inhibit short-circuiting.
+pub(crate) fn secrets_equal(left: &[u8; 32], right: &[u8; 32]) -> bool {
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= core::hint::black_box(left[i] ^ right[i]);
+    }
+    core::hint::black_box(diff) == 0
 }
 
 impl Service {
@@ -67,12 +157,13 @@ impl Service {
         if secret.is_empty() || self.users.contains_key(&user) || self.emails.contains_key(&email) {
             return Err(Error::Invalid);
         }
+        let secret_record = mint_secret_record(secret)?;
         self.emails.insert(email.clone(), user);
         self.users.insert(
             user,
             User {
                 email,
-                secret_hash: hash_secret(secret),
+                secret: secret_record,
             },
         );
         Ok(())
@@ -96,9 +187,20 @@ impl Service {
         ttl: u64,
     ) -> Result<String, Error> {
         let email = normalize_email(email)?;
-        let user = *self.emails.get(&email).ok_or(Error::Forbidden)?;
+        if secret.is_empty() {
+            return Err(Error::Forbidden);
+        }
+        let Some(&user) = self.emails.get(&email) else {
+            // Equalize KDF work on unknown emails to reduce user-enumeration timing signals.
+            let _ = core::hint::black_box(hash_secret_with_salt(
+                &DUMMY_LOGIN_SALT,
+                secret,
+                SECRET_KDF_ROUNDS,
+            ));
+            return Err(Error::Forbidden);
+        };
         let record = self.users.get(&user).ok_or(Error::Forbidden)?;
-        if !secrets_equal(&record.secret_hash, &hash_secret(secret)) {
+        if !verify_secret(&record.secret, secret) {
             return Err(Error::Forbidden);
         }
         let board = self.workspaces.get(&workspace).ok_or(Error::NotFound)?;
@@ -345,5 +447,112 @@ mod tests {
         assert_eq!(normalize_email("a@b\nheader"), Err(Error::Invalid));
         assert_eq!(normalize_email("a@b@c"), Err(Error::Invalid));
         assert_eq!(normalize_email("a@example.org"), Ok("a@example.org".into()));
+    }
+
+    fn hex_digest(bytes: &[u8; 32]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    #[test]
+    fn pbkdf2_hmac_sha256_matches_known_answer_vectors() {
+        let mut salt = [0u8; 32];
+        for (i, byte) in salt.iter_mut().enumerate() {
+            *byte = i as u8;
+        }
+        let short_dk = hash_secret_with_salt(&salt, "synthetic-secret-kat", 4);
+        assert_eq!(
+            hex_digest(&short_dk),
+            "d79c41257377f20f5c67c006892fc11ba816a7dab2418473a46f68f210fd925e"
+        );
+        // Key longer than the 64-byte HMAC block size exercises the SHA-256 pre-hash branch.
+        let long_secret = "a".repeat(100);
+        let long_dk = hash_secret_with_salt(&salt, &long_secret, 2);
+        assert_eq!(
+            hex_digest(&long_dk),
+            "9826354eb0803f3649a96100c3d85052f9c17ace911b05759f8608053c43869f"
+        );
+    }
+
+    #[test]
+    fn identical_secrets_produce_distinct_salts_and_digests() {
+        let first = mint_secret_record("shared-synthetic-secret").unwrap();
+        let second = mint_secret_record("shared-synthetic-secret").unwrap();
+        assert_eq!(first.rounds, SECRET_KDF_ROUNDS);
+        assert_eq!(second.rounds, SECRET_KDF_ROUNDS);
+        assert_ne!(first.salt, second.salt);
+        assert_ne!(first.digest, second.digest);
+        assert!(verify_secret(&first, "shared-synthetic-secret"));
+        assert!(verify_secret(&second, "shared-synthetic-secret"));
+    }
+
+    #[test]
+    fn verify_secret_fails_closed_on_wrong_secret_salt_rounds_zero_or_empty() {
+        assert_eq!(mint_secret_record("").unwrap_err(), Error::Invalid);
+        let rec = mint_secret_record("correct-secret").unwrap();
+        assert!(verify_secret(&rec, "correct-secret"));
+        assert!(!verify_secret(&rec, "wrong-secret"));
+        assert!(!verify_secret(&rec, ""));
+
+        let mut tampered_salt = rec.clone();
+        tampered_salt.salt[0] ^= 0x01;
+        assert!(!verify_secret(&tampered_salt, "correct-secret"));
+
+        let mut zero_rounds = rec.clone();
+        zero_rounds.rounds = 0;
+        assert!(!verify_secret(&zero_rounds, "correct-secret"));
+
+        let mut tampered_digest = rec;
+        tampered_digest.digest[31] ^= 0x80;
+        assert!(!verify_secret(&tampered_digest, "correct-secret"));
+    }
+
+    #[test]
+    fn secrets_equal_rejects_every_single_bit_flip_across_all_32_bytes() {
+        let base = [0x5Au8; 32];
+        assert!(secrets_equal(&base, &base));
+        for byte_idx in 0..32 {
+            for bit in 0..8 {
+                let mut mutated = base;
+                mutated[byte_idx] ^= 1u8 << bit;
+                assert!(!secrets_equal(&base, &mutated));
+            }
+        }
+    }
+
+    #[test]
+    fn token_hash_is_domain_separated_from_raw_sha256() {
+        let raw_digest: [u8; 32] = Sha256::digest(b"tok-example").into();
+        assert_ne!(hash_token("tok-example"), raw_digest);
+    }
+
+    #[test]
+    fn login_rejects_unknown_email_wrong_secret_and_empty_secret_and_accepts_valid() {
+        let mut svc = Service::new(100);
+        let owner = Id::new(1).unwrap();
+        let ws = Id::new(10).unwrap();
+        svc.register(owner, "alice@example.org", "alice-secret")
+            .unwrap();
+        svc.create_workspace(ws, owner).unwrap();
+
+        assert_eq!(
+            svc.login("missing@example.org", "alice-secret", ws, 60),
+            Err(Error::Forbidden)
+        );
+        assert_eq!(
+            svc.login("alice@example.org", "wrong-secret", ws, 60),
+            Err(Error::Forbidden)
+        );
+        assert_eq!(
+            svc.login("alice@example.org", "", ws, 60),
+            Err(Error::Forbidden)
+        );
+        assert_eq!(
+            svc.login("missing@example.org", "", ws, 60),
+            Err(Error::Forbidden)
+        );
+        let tok = svc
+            .login("alice@example.org", "alice-secret", ws, 60)
+            .unwrap();
+        assert_eq!(svc.authenticate(&tok, ws), Ok(owner));
     }
 }
