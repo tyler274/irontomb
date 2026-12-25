@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod continuation;
+pub mod migration;
 pub mod operations;
 pub mod pr;
 

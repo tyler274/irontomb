@@ -1,3 +1,4 @@
+pub mod migration_store;
 pub mod pr_store;
 mod schema;
 mod transaction;

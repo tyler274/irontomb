@@ -1,5 +1,9 @@
 //! Zero-`kani::assume` bounded model-checking proofs for `irontomb_core::pr`.
 
+use crate::continuation::{
+    MAX_CONTINUATION_PROMPT_BYTES, is_imported_origin_non_canonical, is_valid_prompt_bytes,
+};
+use crate::migration::{PROJECT_RANGE_MAX, PROJECT_RANGE_MIN, is_project_number_in_range};
 use crate::pr::{CiStatus, TEXT_CANONICAL_OWNER, evaluate_merge_gate_raw, status_precedence_rank};
 
 #[kani::proof]
@@ -56,4 +60,27 @@ fn kani_ci_status_failure_rank_strictly_maximal() {
     if st != CiStatus::Failure {
         assert!(rank < status_precedence_rank(CiStatus::Failure));
     }
+}
+
+#[kani::proof]
+fn kani_continuation_prompt_bounds_and_non_canonical_origin() {
+    let len: usize = kani::any();
+    if is_valid_prompt_bytes(len, MAX_CONTINUATION_PROMPT_BYTES) {
+        assert!(len > 0 && len <= MAX_CONTINUATION_PROMPT_BYTES);
+    }
+
+    let origin: u8 = kani::any();
+    assert_eq!(
+        is_imported_origin_non_canonical(origin),
+        origin != TEXT_CANONICAL_OWNER
+    );
+}
+
+#[kani::proof]
+fn kani_project_number_range_exact() {
+    let n: u16 = kani::any();
+    assert_eq!(
+        is_project_number_in_range(n),
+        (PROJECT_RANGE_MIN..=PROJECT_RANGE_MAX).contains(&n)
+    );
 }
