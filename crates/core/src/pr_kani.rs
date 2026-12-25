@@ -5,6 +5,11 @@ use crate::continuation::{
 };
 use crate::migration::{PROJECT_RANGE_MAX, PROJECT_RANGE_MIN, is_project_number_in_range};
 use crate::pr::{CiStatus, TEXT_CANONICAL_OWNER, evaluate_merge_gate_raw, status_precedence_rank};
+use crate::shadow::{
+    DIR_CANONICAL_TO_EXTERNAL, DIR_EXTERNAL_TO_CANONICAL, DIR_FROZEN, REQUIRED_SHADOW_DAYS,
+    ROLLBACK_SLA_MAX_SECS, is_cutover_approved_raw, rollback_direction_code,
+    verify_rollback_drill_raw,
+};
 
 #[kani::proof]
 fn kani_merge_gate_fail_closed() {
@@ -83,4 +88,47 @@ fn kani_project_number_range_exact() {
         is_project_number_in_range(n),
         (PROJECT_RANGE_MIN..=PROJECT_RANGE_MAX).contains(&n)
     );
+}
+
+#[kani::proof]
+fn kani_cutover_approved_fail_closed() {
+    let days: u32 = kani::any();
+    let mismatches: u64 = kani::any();
+    let lost: u64 = kani::any();
+    let drill_ok: bool = kani::any();
+    let elapsed: u64 = kani::any();
+
+    if is_cutover_approved_raw(days, mismatches, lost, drill_ok, elapsed) {
+        assert!(days >= REQUIRED_SHADOW_DAYS);
+        assert!(mismatches == 0);
+        assert!(lost == 0);
+        assert!(drill_ok);
+        assert!(elapsed < ROLLBACK_SLA_MAX_SECS);
+    }
+}
+
+#[kani::proof]
+fn kani_rollback_drill_sla_and_zero_loss() {
+    let hashes_match: bool = kani::any();
+    let lost: u64 = kani::any();
+    let elapsed: u64 = kani::any();
+    let dir_after: u8 = kani::any();
+
+    if verify_rollback_drill_raw(hashes_match, lost, elapsed, dir_after) {
+        assert!(hashes_match);
+        assert!(lost == 0);
+        assert!(elapsed < ROLLBACK_SLA_MAX_SECS);
+        assert!(dir_after == DIR_EXTERNAL_TO_CANONICAL);
+    }
+}
+
+#[kani::proof]
+fn kani_shadow_direction_flip_total_and_safe() {
+    let cur: u8 = kani::any();
+    let next = rollback_direction_code(cur);
+    if cur == DIR_EXTERNAL_TO_CANONICAL || cur == DIR_CANONICAL_TO_EXTERNAL || cur == DIR_FROZEN {
+        assert!(next == DIR_EXTERNAL_TO_CANONICAL);
+    } else {
+        assert!(next == DIR_FROZEN);
+    }
 }

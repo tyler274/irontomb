@@ -4,6 +4,7 @@ pub mod continuation;
 pub mod migration;
 pub mod operations;
 pub mod pr;
+pub mod shadow;
 
 #[cfg(kani)]
 mod pr_kani;
