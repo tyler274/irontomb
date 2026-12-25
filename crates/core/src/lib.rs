@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
 pub mod operations;
+pub mod pr;
+
+#[cfg(kani)]
+mod pr_kani;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
