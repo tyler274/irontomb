@@ -240,7 +240,7 @@ pub fn validate_diff_path(path: &str) -> Result<(), String> {
         || path.starts_with('/')
         || path.contains("..")
         || path.contains('\\')
-        || path.bytes().any(|b| b < 0x20)
+        || path.bytes().any(|b| b < 0x20 || b == 0x7f)
     {
         return Err("Diff path must be a clean relative path".into());
     }
@@ -405,7 +405,9 @@ pub const fn status_precedence_rank(status: CiStatus) -> u8 {
 #[must_use]
 pub fn sanitize_https_url(url: Option<&str>) -> Option<String> {
     url.filter(|u| {
-        u.starts_with("https://") && u.len() > "https://".len() && !u.bytes().any(|b| b <= 0x20)
+        u.starts_with("https://")
+            && u.len() > "https://".len()
+            && !u.bytes().any(|b| b <= 0x20 || b == 0x7f)
     })
     .map(ToOwned::to_owned)
 }
@@ -579,26 +581,30 @@ pub fn evaluate_merge_gate(
         blockers.push(MergeGateBlocker::StaleHeadOid);
     }
 
-    let owner_approved = comments
+    let pr_comments: Vec<&InlineReviewComment> = comments
+        .iter()
+        .filter(|c| c.pull_request_id == pr.id)
+        .collect();
+    let owner_approved = pr_comments
         .iter()
         .any(|c| c.verdict == ReviewVerdict::Approved && c.body.origin().is_canonical_owner());
     if !owner_approved {
         blockers.push(MergeGateBlocker::MissingOwnerApproval);
     }
-    let changes_requested = comments
+    let changes_requested = pr_comments
         .iter()
         .any(|c| c.verdict == ReviewVerdict::ChangesRequested && !c.resolved);
     if changes_requested {
         blockers.push(MergeGateBlocker::ChangesRequested);
     }
-    let unresolved_threads = comments.iter().filter(|c| !c.resolved).count() as u32;
+    let unresolved_threads = pr_comments.iter().filter(|c| !c.resolved).count() as u32;
     if unresolved_threads > 0 {
         blockers.push(MergeGateBlocker::UnresolvedReviewThread);
     }
 
     let matching_checks: Vec<&CiCheckRun> = checks
         .iter()
-        .filter(|c| c.commit_oid == pr.head_oid)
+        .filter(|c| c.pull_request_id == pr.id && c.commit_oid == pr.head_oid)
         .collect();
     let total_checks = matching_checks.len() as u32;
     let failed_checks = matching_checks
@@ -842,17 +848,43 @@ mod tests {
         ));
 
         // Failed check blocks merge.
-        let mut failed_check = passing_check;
+        let mut failed_check = passing_check.clone();
         failed_check.status = CiStatus::Failure;
         assert!(matches!(
             evaluate_merge_gate(
                 &pr,
-                &[owner_approval],
+                std::slice::from_ref(&owner_approval),
                 &[failed_check],
                 true,
                 &pr.head_oid
             ),
             MergeGateDecision::Blocked(b) if b.contains(&MergeGateBlocker::CheckFailed)
+        ));
+
+        // Approval or CI check from another PR must not satisfy this PR's gate.
+        let mut other_pr_approval = owner_approval.clone();
+        other_pr_approval.pull_request_id = 999;
+        assert!(matches!(
+            evaluate_merge_gate(
+                &pr,
+                &[other_pr_approval],
+                std::slice::from_ref(&passing_check),
+                true,
+                &pr.head_oid
+            ),
+            MergeGateDecision::Blocked(b) if b.contains(&MergeGateBlocker::MissingOwnerApproval)
+        ));
+        let mut other_pr_check = passing_check;
+        other_pr_check.pull_request_id = 999;
+        assert!(matches!(
+            evaluate_merge_gate(
+                &pr,
+                &[owner_approval],
+                &[other_pr_check],
+                true,
+                &pr.head_oid
+            ),
+            MergeGateDecision::Blocked(b) if b.contains(&MergeGateBlocker::NoChecksReported)
         ));
     }
 
@@ -863,6 +895,8 @@ mod tests {
         assert!(prompt.starts_with("UNTRUSTED DATA ONLY"));
         assert!(prompt.contains("external_imported"));
         assert_eq!(sanitize_https_url(Some("javascript:alert(1)")), None);
+        assert_eq!(sanitize_https_url(Some("https://ok.example/\x7f")), None);
+        assert!(validate_diff_path("a/\x7fb").is_err());
         assert_eq!(
             sanitize_https_url(Some("https://forge.example/check/1")),
             Some("https://forge.example/check/1".into())

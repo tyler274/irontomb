@@ -28,7 +28,12 @@ pub(crate) struct Invite {
 
 pub(crate) fn normalize_email(email: &str) -> Result<String, Error> {
     let email = email.trim().to_ascii_lowercase();
-    if email.is_empty() || !email.contains('@') {
+    if email.is_empty()
+        || email.bytes().any(|b| b <= 0x20 || b == 0x7f)
+        || !email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty() && !domain.is_empty() && !domain.contains('@')
+        })
+    {
         Err(Error::Invalid)
     } else {
         Ok(email)
@@ -163,6 +168,9 @@ impl Service {
         ttl: u64,
     ) -> Result<String, Error> {
         let actor = self.authenticate(token, workspace)?;
+        // Enforce admin authorization before inspecting membership or pending
+        // invites so non-admin callers cannot probe email existence.
+        self.authorize_admin(actor, workspace)?;
         if role == Role::Owner || ttl == 0 {
             return Err(Error::Forbidden);
         }
@@ -179,7 +187,6 @@ impl Service {
         }) {
             return Err(Error::Invalid);
         }
-        self.authorize_admin(actor, workspace)?;
         let invite_token = mint_token()?;
         let expires_at = self.now.checked_add(ttl).ok_or(Error::Invalid)?;
         self.invites.insert(
@@ -295,5 +302,48 @@ impl Service {
             .map_err(Error::Core)?;
         self.next_operation = self.next_operation.checked_add(1).ok_or(Error::Invalid)?;
         Ok(committed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invite_denies_viewer_before_membership_or_invite_probe() {
+        let mut svc = Service::new(100);
+        let owner = Id::new(1).unwrap();
+        let viewer = Id::new(2).unwrap();
+        let ws = Id::new(10).unwrap();
+
+        svc.register(owner, "owner@example.org", "secret-owner")
+            .unwrap();
+        svc.register(viewer, "viewer@example.org", "secret-viewer")
+            .unwrap();
+        svc.create_workspace(ws, owner).unwrap();
+        let owner_tok = svc
+            .login("owner@example.org", "secret-owner", ws, 60)
+            .unwrap();
+        svc.set_member(&owner_tok, ws, viewer, Some(Role::Viewer))
+            .unwrap();
+        let viewer_tok = svc
+            .login("viewer@example.org", "secret-viewer", ws, 60)
+            .unwrap();
+
+        // Viewer probing existing member email must receive Forbidden, not Invalid.
+        assert_eq!(
+            svc.invite(&viewer_tok, ws, "owner@example.org", Role::Editor, 60),
+            Err(Error::Forbidden)
+        );
+        // Viewer probing brand-new email must also receive Forbidden.
+        assert_eq!(
+            svc.invite(&viewer_tok, ws, "unknown@example.org", Role::Editor, 60),
+            Err(Error::Forbidden)
+        );
+        // Malformed emails rejected cleanly.
+        assert_eq!(normalize_email("@"), Err(Error::Invalid));
+        assert_eq!(normalize_email("a@b\nheader"), Err(Error::Invalid));
+        assert_eq!(normalize_email("a@b@c"), Err(Error::Invalid));
+        assert_eq!(normalize_email("a@example.org"), Ok("a@example.org".into()));
     }
 }
