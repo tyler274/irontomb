@@ -84,7 +84,15 @@ pub fn ensure_migration_tables(connection: &Connection) -> Result<(), String> {
                 from_issue_external_id TEXT NOT NULL REFERENCES linear_issues(external_id),
                 to_issue_external_id TEXT NOT NULL REFERENCES linear_issues(external_id),
                 kind TEXT NOT NULL
-             );",
+             );
+             CREATE INDEX IF NOT EXISTS idx_linear_comments_issue
+                ON linear_comments(issue_external_id);
+             CREATE INDEX IF NOT EXISTS idx_linear_relations_from
+                ON linear_relations(from_issue_external_id);
+             CREATE INDEX IF NOT EXISTS idx_linear_relations_to
+                ON linear_relations(to_issue_external_id);
+             CREATE INDEX IF NOT EXISTS idx_linear_issues_status
+                ON linear_issues(status);",
         )
         .map_err(db_error)?;
 
@@ -173,7 +181,6 @@ impl Store {
         bundle: &LinearMigrationBundle,
     ) -> Result<MigrationSummary, String> {
         bundle.validate(true)?;
-        ensure_migration_tables(&self.db)?;
 
         let tx = self
             .db
@@ -333,7 +340,6 @@ impl Store {
 
     /// Reads the current persisted Linear migration counts.
     pub fn linear_migration_summary(&self) -> Result<MigrationSummary, String> {
-        ensure_migration_tables(&self.db)?;
         Ok(MigrationSummary {
             projects: count(&self.db, "SELECT COUNT(*) FROM linear_projects")?,
             milestones: count(&self.db, "SELECT COUNT(*) FROM linear_milestones")?,
