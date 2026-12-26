@@ -6,6 +6,7 @@ pub mod migration;
 pub mod operations;
 pub mod pr;
 pub mod shadow;
+pub mod shadow_reporter;
 
 #[cfg(kani)]
 mod pr_kani;
