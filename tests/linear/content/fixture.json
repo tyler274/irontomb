@@ -1,0 +1,103 @@
+{
+  "comments": {
+    "status": "ok",
+    "items": [
+      {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "issue_id": "00000000-0000-4000-8000-000000000101",
+        "parent_id": null,
+        "author_id": "00000000-0000-4000-8000-0000000000c1",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "body": "parent note"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000202",
+        "issue_id": "00000000-0000-4000-8000-000000000101",
+        "parent_id": "00000000-0000-4000-8000-000000000201",
+        "author_id": "00000000-0000-4000-8000-0000000000c2",
+        "created_at": "2026-01-01T01:00:00Z",
+        "updated_at": "2026-01-01T01:30:00Z",
+        "body": "nested reply"
+      }
+    ]
+  },
+  "documents": {
+    "status": "ok",
+    "items": [
+      {
+        "id": "00000000-0000-4000-8000-000000000301",
+        "project_id": "00000000-0000-4000-8000-0000000000b1",
+        "author_id": "00000000-0000-4000-8000-0000000000c1",
+        "created_at": "2026-01-02T00:00:00Z",
+        "updated_at": "2026-01-03T00:00:00Z",
+        "title": "Spec",
+        "body": "edited body",
+        "history": [
+          {
+            "id": "00000000-0000-4000-8000-000000000311",
+            "author_id": "00000000-0000-4000-8000-0000000000c1",
+            "created_at": "2026-01-02T00:00:00Z",
+            "title": "Spec",
+            "body": "original body"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000312",
+            "author_id": "00000000-0000-4000-8000-0000000000c2",
+            "created_at": "2026-01-03T00:00:00Z",
+            "title": "Spec",
+            "body": "edited body"
+          }
+        ]
+      }
+    ]
+  },
+  "views": {
+    "general": {
+      "status": "ok",
+      "items": []
+    },
+    "scoped": {
+      "status": "ok",
+      "project_id": "00000000-0000-4000-8000-0000000000b1",
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000401",
+          "name": "Board",
+          "scope": "project",
+          "project_id": "00000000-0000-4000-8000-0000000000b1",
+          "archived": false,
+          "author_id": "00000000-0000-4000-8000-0000000000c1",
+          "created_at": "2026-01-04T00:00:00Z",
+          "updated_at": "2026-01-04T00:00:00Z"
+        }
+      ]
+    },
+    "archived": {
+      "status": "unavailable"
+    }
+  },
+  "assets": {
+    "status": "ok",
+    "items": [
+      {
+        "id": "00000000-0000-4000-8000-000000000501",
+        "issue_id": "00000000-0000-4000-8000-000000000101",
+        "name": "note.bin",
+        "media_type": "application/octet-stream",
+        "retrieval": "ok",
+        "url": "https://example.invalid/ok",
+        "bytes_hex": "73796e7468657469632d61737365742d6279746573",
+        "sha256": "9be9c6683e29f2b66509b212d89a367571e95da1de907c553726494806d1645e"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000502",
+        "issue_id": "00000000-0000-4000-8000-000000000101",
+        "name": "lost.bin",
+        "media_type": "application/octet-stream",
+        "retrieval": "expired",
+        "url": "https://example.invalid/expired?X-Amz-Signature=synthetic"
+      }
+    ]
+  }
+}

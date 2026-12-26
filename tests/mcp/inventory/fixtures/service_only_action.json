@@ -1,0 +1,16 @@
+{
+  "tool": "workitem_attachment",
+  "action": "upload_from_url",
+  "requires": [
+    "project_id",
+    "workitem_id",
+    "url"
+  ],
+  "optional": [
+    "name"
+  ],
+  "read": false,
+  "destructive": false,
+  "open_world": true,
+  "compatibility": "service-only"
+}

@@ -17,6 +17,7 @@ use irontomb_core::shadow::{
     ShadowIssueRecord, ShadowMirrorSnapshot, evaluate_rollback_drill, rollback_direction_code,
     sha256_hex,
 };
+use irontomb_core::shadow_reporter::{ContinuousDriftReport, DriftAction};
 use rusqlite::Connection;
 
 use crate::{Store, restore_to_path};
@@ -327,6 +328,73 @@ pub fn run_staging_rollback_drill(
     ))
 }
 
+/// Outcome of an automated drift-triggered or scheduled rollback drill.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutomatedRollbackOutcome {
+    /// Whether the drill was executed (always `true` when drift requires
+    /// rollback or `force_scheduled` is `true`).
+    pub executed: bool,
+    /// Resulting rollback drill report if executed.
+    pub drill_report: Option<RollbackDrillReport>,
+    /// True if the temporary staging SQLite file was cleanly removed.
+    pub staging_cleaned: bool,
+}
+
+/// Evaluates `drift_report` and runs an isolated staging rollback drill
+/// whenever [`DriftAction::TriggerRollback`] is recommended or
+/// `force_scheduled` is `true` (`DAB-1483`, `DAB-1022`, `DAB-1361`).
+///
+/// Always rejects empty, `:memory:`, or traversal-containing `staging_dir`
+/// paths, cleans up the staging database file afterward, and never mutates
+/// `source_store` or upstream trackers.
+pub fn run_automated_rollback_drill(
+    source_store: &Store,
+    staging_dir: &Path,
+    direction: &AtomicMirrorDirection,
+    drift_report: &ContinuousDriftReport,
+    expected_writes: u64,
+    elapsed_secs: u64,
+    force_scheduled: bool,
+) -> Result<AutomatedRollbackOutcome, String> {
+    if staging_dir.as_os_str().is_empty()
+        || staging_dir == Path::new(":memory:")
+        || staging_dir
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("automated rollback staging_dir must be a safe isolated directory".into());
+    }
+    let should_run =
+        force_scheduled || drift_report.recommended_action == DriftAction::TriggerRollback;
+    if !should_run {
+        return Ok(AutomatedRollbackOutcome {
+            executed: false,
+            drill_report: None,
+            staging_cleaned: true,
+        });
+    }
+    std::fs::create_dir_all(staging_dir).map_err(|e| e.to_string())?;
+    let staging_db = staging_dir.join("irontomb-automated-rollback.sqlite3");
+    let drill_res = run_staging_rollback_drill(
+        source_store,
+        &staging_db,
+        direction,
+        expected_writes,
+        elapsed_secs,
+    );
+    let staging_cleaned = if staging_db.exists() {
+        std::fs::remove_file(&staging_db).is_ok()
+    } else {
+        true
+    };
+    let drill = drill_res?;
+    Ok(AutomatedRollbackOutcome {
+        executed: true,
+        drill_report: Some(drill),
+        staging_cleaned,
+    })
+}
+
 #[cfg(all(test, not(loom)))]
 mod tests {
     use super::*;
@@ -472,6 +540,96 @@ mod tests {
         assert_eq!(snap2.declared_issue_count, 0);
         assert!(snap2.issues.is_empty());
         assert!(!existing_linear_tables(&store.db).unwrap().0);
+    }
+
+    #[test]
+    fn automated_rollback_triggers_on_drift_and_cleans_staging() {
+        use irontomb_core::shadow::{ParityAuditReport, ParityMismatch, ParityMismatchKind};
+        use irontomb_core::shadow_reporter::ContinuousDriftReporter;
+
+        let mut store = Store::open(":memory:").unwrap();
+        store
+            .update(|board| {
+                board.create("Rollback check")?;
+                Ok(())
+            })
+            .unwrap();
+
+        let mut reporter = ContinuousDriftReporter::with_defaults();
+        reporter.record_day(
+            &ShadowDaySample {
+                day_index: 0,
+                reports: vec![ParityAuditReport {
+                    target: MirrorTarget::Linear,
+                    canonical_issues: 1,
+                    mirrored_issues: 1,
+                    mismatches: Vec::new(),
+                    zero_drift: true,
+                }],
+                writes_observed: 1,
+                writes_lost: 0,
+            },
+            1_760_000_000,
+        );
+
+        let dir = AtomicMirrorDirection::new(MirrorDirection::CanonicalToExternal);
+        let staging_dir = tempfile::tempdir().unwrap();
+
+        // Clean day without force_scheduled does not execute rollback.
+        let skipped = run_automated_rollback_drill(
+            &store,
+            staging_dir.path(),
+            &dir,
+            &reporter.report(),
+            1,
+            10,
+            false,
+        )
+        .unwrap();
+        assert!(!skipped.executed);
+        assert!(skipped.staging_cleaned);
+        assert_eq!(dir.load(), (MirrorDirection::CanonicalToExternal, false));
+
+        // Drift automatically executes rollback drill, latches direction, and removes staging DB.
+        reporter.record_day(
+            &ShadowDaySample {
+                day_index: 1,
+                reports: vec![ParityAuditReport {
+                    target: MirrorTarget::GitHub,
+                    canonical_issues: 1,
+                    mirrored_issues: 0,
+                    mismatches: vec![ParityMismatch {
+                        identifier: "DAB-1483".into(),
+                        kind: ParityMismatchKind::MissingInMirror,
+                        detail: "drift".into(),
+                    }],
+                    zero_drift: false,
+                }],
+                writes_observed: 1,
+                writes_lost: 0,
+            },
+            1_760_086_400,
+        );
+        let triggered = run_automated_rollback_drill(
+            &store,
+            staging_dir.path(),
+            &dir,
+            &reporter.report(),
+            1,
+            15,
+            false,
+        )
+        .unwrap();
+        assert!(triggered.executed);
+        assert!(triggered.staging_cleaned);
+        assert!(triggered.drill_report.unwrap().passed);
+        assert_eq!(dir.load(), (MirrorDirection::ExternalToCanonical, true));
+        assert!(
+            !staging_dir
+                .path()
+                .join("irontomb-automated-rollback.sqlite3")
+                .exists()
+        );
     }
 }
 

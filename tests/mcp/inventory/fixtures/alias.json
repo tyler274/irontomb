@@ -1,0 +1,5 @@
+{
+  "name": "list_work_item_comments",
+  "tool": "workitem_comment",
+  "action": "list"
+}

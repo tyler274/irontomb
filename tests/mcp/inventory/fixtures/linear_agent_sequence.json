@@ -1,0 +1,24 @@
+{
+  "name": "linear_agent_workflow",
+  "steps": [
+    {
+      "op": "query_issue",
+      "issue": "SYN-1"
+    },
+    {
+      "op": "check_state",
+      "issue": "SYN-1",
+      "state": "Todo"
+    },
+    {
+      "op": "update_status",
+      "issue": "SYN-1",
+      "state": "In Progress"
+    },
+    {
+      "op": "append_comment",
+      "issue": "SYN-1",
+      "body": "Recorded the synthetic status change."
+    }
+  ]
+}
