@@ -1,3 +1,7 @@
+use irontomb_core::pr::{
+    CiCheckRun, CiStatus, DiffHunk, InlineReviewComment, PrState, PullRequest, ReviewVerdict,
+    UntrustedText, build_continuation_prompt, build_side_by_side_rows, sanitize_https_url,
+};
 use irontomb_core::{Board, Status};
 use irontomb_store::Store;
 use serde::Deserialize;
@@ -33,11 +37,53 @@ enum Tool {
         id: u64,
         body: String,
     },
+    PrList {
+        state: Option<PrState>,
+    },
+    PrCreate {
+        id: u64,
+        number: u64,
+        title: String,
+        body: String,
+        author: String,
+        head_ref: String,
+        head_oid: String,
+        base_ref: String,
+        work_item_refs: Option<Vec<String>>,
+    },
+    PrDiff {
+        pull_request_id: u64,
+        hunk: Option<DiffHunk>,
+    },
+    PrReviewComment {
+        id: u64,
+        pull_request_id: u64,
+        hunk_id: u64,
+        line_number: u32,
+        author: String,
+        body: String,
+        verdict: ReviewVerdict,
+    },
+    PrChecks {
+        pull_request_id: u64,
+        check_id: Option<u64>,
+        commit_oid: Option<String>,
+        name: Option<String>,
+        status: Option<CiStatus>,
+        summary: Option<String>,
+        details_url: Option<String>,
+    },
+    PrContinuationPrompt {
+        pull_request_id: u64,
+    },
 }
 
 fn tools() -> Value {
     let id = json!({"type":"integer","minimum":1});
     let status = json!({"type":"string","enum":Status::ALL});
+    let pr_state = json!({"type":"string","enum":["open","draft","merged","closed"]});
+    let ci_status = json!({"type":"string","enum":["queued","running","success","failure","cancelled","skipped"]});
+    let verdict = json!({"type":"string","enum":["comment","approved","changes_requested"]});
     let text = json!({"type":"string"});
     let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
         json!({"name":name,"description":description,"inputSchema":{
@@ -49,7 +95,26 @@ fn tools() -> Value {
         tool("create", "Create a to-do issue.", json!({"title":text,"description":text}), &["title"]),
         tool("move", "Move an issue to a different status.", json!({"id":id,"status":status}), &["id","status"]),
         tool("edit", "Update the title, description, or both.", json!({"id":id,"title":text,"description":text}), &["id"]),
-        tool("comment", "Append a comment to an issue.", json!({"id":id,"body":text}), &["id","body"])
+        tool("comment", "Append a comment to an issue.", json!({"id":id,"body":text}), &["id","body"]),
+        tool("pr_list", "List stored pull requests, optionally filtered by state.", json!({"state":pr_state}), &[]),
+        tool("pr_create", "Create or update a pull request (stored as external untrusted text).", json!({
+            "id":id,"number":id,"title":text,"body":text,"author":text,
+            "head_ref":text,"head_oid":text,"base_ref":text,
+            "work_item_refs":{"type":"array","items":text}
+        }), &["id","number","title","body","author","head_ref","head_oid","base_ref"]),
+        tool("pr_diff", "List diff hunks and paired side-by-side rows for a PR; optionally upsert a hunk.", json!({
+            "pull_request_id":id,"hunk":{"type":"object"}
+        }), &["pull_request_id"]),
+        tool("pr_review_comment", "Add an inline review comment (stored as external untrusted text).", json!({
+            "id":id,"pull_request_id":id,"hunk_id":id,"line_number":id,"author":text,"body":text,"verdict":verdict
+        }), &["id","pull_request_id","hunk_id","line_number","author","body","verdict"]),
+        tool("pr_checks", "List or record a CI check run and evaluate the fail-closed merge gate (non-owner).", json!({
+            "pull_request_id":id,"check_id":id,"commit_oid":text,"name":text,
+            "status":ci_status,"summary":text,"details_url":text
+        }), &["pull_request_id"]),
+        tool("pr_continuation_prompt", "Return a fenced data-only AI continuation prompt panel for a PR.", json!({
+            "pull_request_id":id
+        }), &["pull_request_id"])
     ]})
 }
 
@@ -62,23 +127,138 @@ fn issue(board: &Board, id: u64) -> Result<&irontomb_core::Issue, String> {
 }
 
 fn call(db: &mut Store, tool: Tool) -> Result<Value, String> {
-    if let Tool::Search { query, status } = tool {
-        let board = db.load()?;
-        let query = query.unwrap_or_default().trim().to_lowercase();
-        let matches = |s: &str| s.to_lowercase().contains(&query);
-        return Ok(json!(
-            board
-                .issues
+    match tool {
+        Tool::Search { query, status } => {
+            let board = db.load()?;
+            let query = query.unwrap_or_default().trim().to_lowercase();
+            let matches = |s: &str| s.to_lowercase().contains(&query);
+            return Ok(json!(
+                board
+                    .issues
+                    .iter()
+                    .filter(|i| {
+                        status.is_none_or(|s| i.status == s)
+                            && (matches(&i.title)
+                                || matches(&i.description)
+                                || i.comments.iter().any(|s| matches(s))
+                                || i.id.to_string() == query)
+                    })
+                    .collect::<Vec<_>>()
+            ));
+        }
+        Tool::PrList { state } => return Ok(json!(db.list_pull_requests(state)?)),
+        Tool::PrCreate {
+            id,
+            number,
+            title,
+            body,
+            author,
+            head_ref,
+            head_oid,
+            base_ref,
+            work_item_refs,
+        } => {
+            let pr = PullRequest {
+                id,
+                number,
+                state: PrState::Open,
+                title: UntrustedText::from_external(title),
+                body: UntrustedText::from_external(body),
+                author,
+                head_ref,
+                head_oid,
+                base_ref,
+                work_item_refs: work_item_refs.unwrap_or_default(),
+                revision: 1,
+            };
+            db.upsert_pull_request(&pr)?;
+            return Ok(json!(pr));
+        }
+        Tool::PrDiff {
+            pull_request_id,
+            hunk,
+        } => {
+            if let Some(h) = hunk {
+                db.upsert_diff_hunk(&h)?;
+            }
+            let hunks = db.list_diff_hunks(pull_request_id)?;
+            let views: Vec<Value> = hunks
                 .iter()
-                .filter(|i| {
-                    status.is_none_or(|s| i.status == s)
-                        && (matches(&i.title)
-                            || matches(&i.description)
-                            || i.comments.iter().any(|s| matches(s))
-                            || i.id.to_string() == query)
+                .map(|h| {
+                    json!({
+                        "hunk": h,
+                        "side_by_side": build_side_by_side_rows(h)
+                    })
                 })
-                .collect::<Vec<_>>()
-        ));
+                .collect();
+            return Ok(json!(views));
+        }
+        Tool::PrReviewComment {
+            id,
+            pull_request_id,
+            hunk_id,
+            line_number,
+            author,
+            body,
+            verdict,
+        } => {
+            let comment = InlineReviewComment {
+                id,
+                pull_request_id,
+                hunk_id,
+                line_number,
+                author,
+                body: UntrustedText::from_external(body),
+                verdict,
+                resolved: false,
+                created_at_secs: 0,
+            };
+            db.add_inline_review_comment(&comment)?;
+            return Ok(json!(comment));
+        }
+        Tool::PrChecks {
+            pull_request_id,
+            check_id,
+            commit_oid,
+            name,
+            status,
+            summary,
+            details_url,
+        } => {
+            if let (Some(id), Some(oid), Some(name), Some(status), Some(summary)) =
+                (check_id, commit_oid, name, status, summary)
+            {
+                let check = CiCheckRun {
+                    id,
+                    pull_request_id,
+                    commit_oid: oid,
+                    name,
+                    status,
+                    summary: UntrustedText::from_bot(summary),
+                    details_url: sanitize_https_url(details_url.as_deref()),
+                };
+                db.upsert_ci_check_run(&check)?;
+            }
+            let pr = db
+                .get_pull_request(pull_request_id)?
+                .ok_or_else(|| format!("Pull request {pull_request_id} not found"))?;
+            let checks = db.list_ci_check_runs(pull_request_id)?;
+            // MCP tool calls are never treated as verified owner merge approvals.
+            let gate = db.evaluate_pr_merge_gate(pull_request_id, false, &pr.head_oid)?;
+            return Ok(json!({"checks": checks, "merge_gate": gate}));
+        }
+        Tool::PrContinuationPrompt { pull_request_id } => {
+            let pr = db
+                .get_pull_request(pull_request_id)?
+                .ok_or_else(|| format!("Pull request {pull_request_id} not found"))?;
+            let comments = db.list_inline_review_comments(pull_request_id)?;
+            let checks = db.list_ci_check_runs(pull_request_id)?;
+            return Ok(json!({
+                "untrusted_data_only": true,
+                "prompt": build_continuation_prompt(&pr, &comments, &checks)
+            }));
+        }
+        _ => {}
     }
     db.update(|board| {
         let id = match tool {
@@ -111,7 +291,7 @@ fn call(db: &mut Store, tool: Tool) -> Result<Value, String> {
                 board.comment(id, &body)?;
                 id
             }
-            Tool::Search { .. } => unreachable!(),
+            _ => unreachable!(),
         };
         Ok(json!(issue(board, id)?))
     })

@@ -1,6 +1,14 @@
 #![forbid(unsafe_code)]
 
+pub mod continuation;
+pub mod cutover_verifier;
+pub mod migration;
 pub mod operations;
+pub mod pr;
+pub mod shadow;
+
+#[cfg(kani)]
+mod pr_kani;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
