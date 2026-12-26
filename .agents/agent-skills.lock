@@ -1,0 +1,14 @@
+{
+  "source": "https://github.com/tyler274/agent-skills",
+  "revision": "ca13a78f52780c216e53430033a52ecfbd2ffad1",
+  "profiles": [
+    "irontomb-forge"
+  ],
+  "sha256": {
+    ".agents/skills/elysian-semver-release/SKILL.md": "b9380cb21b37ddd654f21057af017d958f41bba8516e3b5d5d43699befd4f5a6",
+    ".agents/skills/linear-delivery/SKILL.md": "fd8b9256bd938eaff7724fcb97295aa09f6e154a094a2c3eb26b447da938fcc9",
+    ".agents/skills/linear-pr-traceability/SKILL.md": "d68f7ab1c4322df39659378a4cc672230c07548a5f0a199f64cd68c2b220e1bc",
+    ".agents/skills/linear-prompt-spec/SKILL.md": "4399b0155d7415f1b476bcc24842202d4760c1561bb6d51dd6672ba5719f41df",
+    ".agents/skills/pr-with-evidence/SKILL.md": "2d32073c711000e7d6fb485cc6f685bd44db01fac9c76ef7bd3409fc769d49a5"
+  }
+}

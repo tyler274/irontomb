@@ -871,6 +871,8 @@ dependencies = [
 name = "irontomb-linear-export"
 version = "0.1.0"
 dependencies = [
+ "irontomb-core",
+ "irontomb-store",
  "serde",
  "serde_json",
  "sha2",
