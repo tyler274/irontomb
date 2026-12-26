@@ -82,22 +82,74 @@
           ];
         }
       );
+      packages = eachSystem (
+        system:
+        let
+          pkgs = packages system;
+          rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          craneLib = (crane.mkLib pkgs).overrideToolchain rust;
+          source = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [
+              ./Cargo.toml
+              ./Cargo.lock
+              (craneLib.fileset.commonCargoSources ./crates)
+              (craneLib.fileset.commonCargoSources ./apps/web)
+              (craneLib.fileset.commonCargoSources ./apps/mcp)
+            ];
+          };
+          mcpPkg = craneLib.buildPackage {
+            pname = "irontomb-mcp";
+            version = "0.1.0";
+            src = source;
+            cargoExtraArgs = "--locked -p irontomb-mcp";
+            doCheck = false;
+            meta = {
+              description = "IronTomb local MCP server for work-item, project, and forge integration";
+              mainProgram = "irontomb-mcp";
+              platforms = pkgs.lib.platforms.unix;
+            };
+          };
+          webPkg = craneLib.buildPackage {
+            pname = "irontomb-web";
+            version = "0.1.0";
+            src = source;
+            CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+            cargoExtraArgs = "--locked -p irontomb-web";
+            doCheck = false;
+            meta = {
+              description = "IronTomb Leptos CSR web application (wasm32-unknown-unknown)";
+              platforms = pkgs.lib.platforms.unix;
+            };
+          };
+        in
+        {
+          default = mcpPkg;
+          irontomb-mcp = mcpPkg;
+          irontomb-web = webPkg;
+        }
+      );
       checks = eachSystem (
         system:
         let
           pkgs = packages system;
           rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           craneLib = (crane.mkLib pkgs).overrideToolchain rust;
-          source = extra: pkgs.lib.fileset.toSource {
-            root = ./.;
-            fileset = pkgs.lib.fileset.unions ([
-              ./Cargo.toml
-              ./Cargo.lock
-              (craneLib.fileset.commonCargoSources ./crates)
-              (craneLib.fileset.commonCargoSources ./apps/web)
-              (craneLib.fileset.commonCargoSources ./apps/mcp)
-            ] ++ extra);
-          };
+          source =
+            extra:
+            pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions (
+                [
+                  ./Cargo.toml
+                  ./Cargo.lock
+                  (craneLib.fileset.commonCargoSources ./crates)
+                  (craneLib.fileset.commonCargoSources ./apps/web)
+                  (craneLib.fileset.commonCargoSources ./apps/mcp)
+                ]
+                ++ extra
+              );
+            };
           common = {
             pname = "irontomb";
             version = "workspace";
