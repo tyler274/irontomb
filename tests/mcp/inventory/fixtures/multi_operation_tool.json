@@ -1,0 +1,11 @@
+{
+  "tool": "workitem_comment",
+  "source": "plane_mcp/tools/workitem_comment.py",
+  "actions": [
+    "list",
+    "retrieve",
+    "create",
+    "update",
+    "delete"
+  ]
+}
