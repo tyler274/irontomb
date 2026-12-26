@@ -50,11 +50,15 @@ pub fn migrate(connection: &mut Connection) -> Result<(), String> {
         return Err(format!("Unsupported store schema {version}"));
     }
     if version == SCHEMA {
-        return ensure_stored_order(connection);
+        ensure_stored_order(connection)?;
+        crate::pr_store::ensure_pr_tables(connection)?;
+        return crate::migration_store::ensure_migration_tables(connection);
     }
     let tx = connection.transaction().map_err(db_error)?;
     if version == 0 && !table_exists(&tx, "board")? {
         create_schema(&tx)?;
+        crate::pr_store::ensure_pr_tables(&tx)?;
+        crate::migration_store::ensure_migration_tables(&tx)?;
         write_payload(&tx, &empty_payload()?)?;
     } else if version <= 1 {
         let board = if table_exists(&tx, "board")? {
@@ -65,6 +69,8 @@ pub fn migrate(connection: &mut Connection) -> Result<(), String> {
         tx.execute_batch("DROP TABLE IF EXISTS board;")
             .map_err(db_error)?;
         create_schema(&tx)?;
+        crate::pr_store::ensure_pr_tables(&tx)?;
+        crate::migration_store::ensure_migration_tables(&tx)?;
         write_payload(&tx, &payload_from_board(&board)?)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA)

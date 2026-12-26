@@ -1,3 +1,8 @@
+use irontomb_core::pr::{
+    CiCheckRun, CiStatus, DiffHunk, DiffLine, DiffLineKind, InlineReviewComment, PrState,
+    PullRequest, ReviewVerdict, UntrustedText, build_continuation_prompt, build_side_by_side_rows,
+    evaluate_merge_gate,
+};
 use irontomb_core::{Board, Status};
 use leptos::{prelude::*, task::spawn_local};
 use wasm_bindgen::prelude::*;
@@ -162,7 +167,75 @@ fn App() -> impl IntoView {
         status: RwSignal::new(Status::Todo),
     };
     let list = RwSignal::new(false);
+    let show_prs = RwSignal::new(false);
     let query = RwSignal::new(String::new());
+    let sample_pr = PullRequest {
+        id: 1,
+        number: 1,
+        state: PrState::Open,
+        title: UntrustedText::from_external("PR review & merge-gate preview"),
+        body: UntrustedText::from_external("Untrusted display-only synthetic pull request."),
+        author: "contributor".into(),
+        head_ref: "refs/heads/feat/pr-review".into(),
+        head_oid: "0123456789abcdef".into(),
+        base_ref: "refs/heads/main".into(),
+        work_item_refs: vec!["DAB-1015".into()],
+        revision: 1,
+    };
+    let sample_hunk = DiffHunk {
+        id: 10,
+        pull_request_id: 1,
+        path: "crates/core/src/pr.rs".into(),
+        old_start: 1,
+        old_count: 2,
+        new_start: 1,
+        new_count: 2,
+        lines: vec![
+            DiffLine {
+                old_line: Some(1),
+                new_line: None,
+                kind: DiffLineKind::Removed,
+                content: UntrustedText::from_external("let allowed = true;"),
+            },
+            DiffLine {
+                old_line: None,
+                new_line: Some(1),
+                kind: DiffLineKind::Added,
+                content: UntrustedText::from_external(
+                    "let allowed = evaluate_merge_gate_raw(...);",
+                ),
+            },
+        ],
+    };
+    let sample_comments = vec![InlineReviewComment {
+        id: 20,
+        pull_request_id: 1,
+        hunk_id: 10,
+        line_number: 1,
+        author: "reviewer".into(),
+        body: UntrustedText::from_external("Confirm fail-closed gate covers stale head OID."),
+        verdict: ReviewVerdict::Comment,
+        resolved: false,
+        created_at_secs: 0,
+    }];
+    let sample_checks = vec![CiCheckRun {
+        id: 30,
+        pull_request_id: 1,
+        commit_oid: sample_pr.head_oid.clone(),
+        name: "verus".into(),
+        status: CiStatus::Success,
+        summary: UntrustedText::from_bot("5 verified, 0 errors"),
+        details_url: None,
+    }];
+    let side_by_side = build_side_by_side_rows(&sample_hunk);
+    let gate_decision = evaluate_merge_gate(
+        &sample_pr,
+        &sample_comments,
+        &sample_checks,
+        false,
+        &sample_pr.head_oid,
+    );
+    let prompt_panel = build_continuation_prompt(&sample_pr, &sample_comments, &sample_checks);
     spawn_local(async move {
         let loaded = load().await.map_err(message).and_then(|value| {
             let raw = value.as_string().ok_or("Unexpected storage response")?;
@@ -203,10 +276,52 @@ fn App() -> impl IntoView {
             <div class="heading"><h1>"Work items" <small>{move || ws.board.with(|b| b.issues.len())}</small></h1>
             <button class="primary" disabled=move || ws.disabled() on:click=move |_| ws.open(None, Status::Todo)>"+ New item"</button></div>
             <div class="tools"><div class="toggle">
-                <button aria-pressed=move || (!list.get()).to_string() on:click=move |_| list.set(false)>"Board"</button>
-                <button aria-pressed=move || list.get().to_string() on:click=move |_| list.set(true)>"List"</button>
+                <button aria-pressed=move || (!list.get() && !show_prs.get()).to_string() on:click=move |_| { show_prs.set(false); list.set(false); }>"Board"</button>
+                <button aria-pressed=move || (list.get() && !show_prs.get()).to_string() on:click=move |_| { show_prs.set(false); list.set(true); }>"List"</button>
+                <button aria-pressed=move || show_prs.get().to_string() on:click=move |_| show_prs.set(true)>"Pull Requests"</button>
             </div><input type="search" placeholder="Search work items" aria-label="Search work items" on:input=move |ev| query.set(event_target_value(&ev)) /></div>
             <p role="alert">{move || ws.error.get()}</p>
+            <Show when=move || show_prs.get()>
+                <section class="pr-panel" aria-label="Pull request review">
+                    <h2>{format!("PR #{} · {}", sample_pr.number, sample_pr.state.as_str())}</h2>
+                    <p>{sample_pr.title.display_only().to_owned()}</p>
+                    <p class="gate-status">{format!("Merge gate: {gate_decision:?}")}</p>
+                    <h3>{format!("Side-by-side diff: {}", sample_hunk.path)}</h3>
+                    <table class="diff-sbs">
+                        <tbody>
+                            {side_by_side.iter().map(|row| {
+                                let left_text = row.left.as_ref().map(|l| format!("{}: {}", l.old_line.unwrap_or(0), l.content.display_only())).unwrap_or_default();
+                                let right_text = row.right.as_ref().map(|r| format!("{}: {}", r.new_line.unwrap_or(0), r.content.display_only())).unwrap_or_default();
+                                view! {
+                                    <tr>
+                                        <td><code>{left_text}</code></td>
+                                        <td><code>{right_text}</code></td>
+                                    </tr>
+                                }
+                            }).collect_view()}
+                        </tbody>
+                    </table>
+                    <h3>"Inline review threads"</h3>
+                    {sample_comments.iter().map(|c| {
+                        view! {
+                            <blockquote>
+                                <b>{format!("{} ({})", c.author, c.verdict.as_str())}</b>
+                                <span>{if c.resolved { " [resolved]" } else { " [open]" }}</span>
+                                <p>{c.body.display_only().to_owned()}</p>
+                            </blockquote>
+                        }
+                    }).collect_view()}
+                    <h3>"CI check runs"</h3>
+                    <ul>
+                        {sample_checks.iter().map(|ck| {
+                            view! { <li>{format!("{}: {} ({})", ck.name, ck.status.as_str(), ck.summary.display_only())}</li> }
+                        }).collect_view()}
+                    </ul>
+                    <h3>"AI continuation prompt (untrusted data only)"</h3>
+                    <pre class="continuation-prompt">{prompt_panel.clone()}</pre>
+                </section>
+            </Show>
+            <Show when=move || !show_prs.get()>
             <div class="columns" class:list=move || list.get()>
                 {Status::ALL.map(move |status| {
                     let items = Memo::new(move |_| {
@@ -239,6 +354,7 @@ fn App() -> impl IntoView {
                     }
                 })}
             </div>
+            </Show>
         </main>
         <dialog aria-labelledby="editor-title" on:cancel=move |ev: web_sys::Event| if ws.busy.get() { ev.prevent_default(); }>
             <form on:submit=move |ev| { ev.prevent_default(); ws.submit(); }>

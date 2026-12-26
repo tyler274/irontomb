@@ -5,6 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
+irontomb-core = { path = "../core" }
+irontomb-store = { path = "../store" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
